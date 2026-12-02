@@ -55,15 +55,15 @@ export default function SiteLayout() {
   return (
     <>
       <ScrollFx />
-      <header className="nav">
+      <header className="nav" onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, label')) onSecret() }}>
         <div className="container row">
           <Link to="/" className="logo" aria-label={name}><img src="/logo-64.png" alt="" width={36} height={36} /> <span className="logo-name">{name}</span></Link>
           <nav className="links" aria-label="Main">
             {links.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
           </nav>
           <div className="nav-end">
-          {/* Intentionally empty, unlabelled area: five quick clicks open the sign-in page. */}
-          <div className="secret" onClick={onSecret} aria-hidden="true" data-testid="secret-area" />
+          {/* Five quick clicks on any empty part of this bar (not a link or button) open the sign-in page. Main website only. */}
+          <div className="secret" aria-hidden="true" data-testid="secret-area" />
           <div className="actions">
             <ThemeToggle />
             <Link to="/contact" className="btn sm hide-sm">Contact us</Link>

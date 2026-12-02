@@ -38,6 +38,15 @@ describe('hidden platform login access', () => {
     expect(screen.getByText('login page')).toBeTruthy()
   })
 
+  it('counts clicks on any empty part of the navbar, but not on its links or buttons', () => {
+    setup()
+    const bar = document.querySelector('header.nav')!
+    for (let i = 0; i < 5; i++) fireEvent.click(bar.querySelector('.menu-btn')!) // buttons and links never count
+    expect(screen.queryByText('login page')).toBeNull()
+    for (let i = 0; i < 5; i++) fireEvent.click(bar)
+    expect(screen.getByText('login page')).toBeTruthy()
+  })
+
   it('restarts the count when clicks are too slow', () => {
     const area = setup()
     for (let i = 0; i < 4; i++) fireEvent.click(area)
