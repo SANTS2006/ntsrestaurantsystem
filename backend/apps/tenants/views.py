@@ -114,19 +114,19 @@ class BranchViewSet(BranchScopedQuerysetMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="assign-manager")
     def assign_manager(self, request, pk=None):
         """Set (or clear, with user_id=null) the branch's manager. The user must already be a manager of this restaurant."""
-        from apps.accounts.models import Membership, Role
+        from apps.accounts.models import Membership, Role, holds
 
         branch = self.get_object()
         uid = request.data.get("user_id")
         with transaction.atomic():
             if branch.manager_id:  # the previous manager no longer works at this branch
-                old = Membership.objects.filter(user_id=branch.manager_id, restaurant=request.tenant, role=Role.MANAGER).first()
+                old = Membership.objects.filter(holds([Role.MANAGER]), user_id=branch.manager_id, restaurant=request.tenant).first()
                 if old:
                     old.branches.remove(branch)
             if uid is None:
                 branch.manager = None
             else:
-                m = Membership.objects.filter(user_id=uid, restaurant=request.tenant, role=Role.MANAGER, is_active=True).select_related("user").first()
+                m = Membership.objects.filter(holds([Role.MANAGER]), user_id=uid, restaurant=request.tenant, is_active=True).select_related("user").first()
                 if m is None:
                     raise serializers.ValidationError({"user_id": "Choose an active manager of this restaurant."})
                 m.branches.add(branch)

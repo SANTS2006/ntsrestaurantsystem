@@ -18,14 +18,15 @@ from apps.core.models import AuditLog, audit
 from apps.tenants.models import Branch
 
 from . import services
-from .models import ROLE_LEVEL, Membership, Role, User
+from .models import ROLE_LEVEL, Membership, Role, User, holds
 from .permissions import IsManagerOrAbove, accessible_branch_ids, can_assign_role, effective_role
 
 
 def member_json(m):
     u = m.user
     return {"id": m.pk, "user_id": u.pk, "full_name": u.full_name, "email": u.email, "phone": u.phone, "role": m.role,
-            "role_label": Role(m.role).label, "is_active": m.is_active, "invite_pending": not u.email_verified,
+            "role_label": Role(m.role).label, "is_active": m.is_active,
+            "extra_roles": [r for r in m.roles if r != m.role], "role_labels": [Role(r).label for r in m.roles], "invite_pending": not u.email_verified,
             "branches": [{"id": b.pk, "name": b.name} for b in m.branches.all()], "joined": m.created_at}
 
 
@@ -35,6 +36,7 @@ class StaffUpdateSerializer(serializers.Serializer):
     phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)], required=False)
     branch_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    extra_roles = serializers.ListField(child=serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)]), required=False)
 
 
 class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -43,13 +45,13 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     # ---- scoping ---------------------------------------------------------------------------------
     def get_queryset(self):
         qs = (Membership.objects.filter(restaurant=self.request.tenant).exclude(role=Role.CUSTOMER)
-              .select_related("user").prefetch_related("branches"))
+              .select_related("user").prefetch_related("branches", "extra_roles"))
         role = effective_role(self.request)
         if role not in (Role.PLATFORM_ADMIN, Role.RESTAURANT_ADMIN):
             qs = qs.filter(branches__in=accessible_branch_ids(self.request)).distinct()
         p = self.request.query_params
         if p.get("role") in Role.values:
-            qs = qs.filter(role=p["role"])
+            qs = qs.filter(holds([p["role"]])).distinct()
         if p.get("branch", "").isdigit():
             qs = qs.filter(branches__id=int(p["branch"]))
         if p.get("active") in ("0", "1"):
@@ -71,7 +73,7 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
         actor_role = effective_role(request)
         if m.user_id == request.user.pk:
             return "You cannot change your own role, branches or status."
-        if not can_assign_role(actor_role, m.role):
+        if not can_assign_role(actor_role, m.top_role):
             return "You cannot manage someone at or above your own level."
         if actor_role not in (Role.PLATFORM_ADMIN, Role.RESTAURANT_ADMIN):
             mine = accessible_branch_ids(request)
@@ -79,12 +81,17 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
                 return "This person also works at branches you do not manage."
         return None
 
+    def _own_roles_edit(self, request, m):
+        """A restaurant administrator may give or remove their own extra roles (all of them below administrator)."""
+        return (m.user_id == request.user.pk and effective_role(request) == Role.RESTAURANT_ADMIN
+                and set(request.data) <= {"extra_roles", "branch_ids"})
+
     def _locked(self, request, pk):
         m = (Membership.objects.select_for_update(of=("self",)).filter(pk=pk, restaurant=request.tenant).exclude(role=Role.CUSTOMER)
              .select_related("user").first())
         if m is None or not self.get_queryset().filter(pk=pk).exists():
             raise NotFound()
-        problem = self._editable(request, m)
+        problem = None if self.action == "partial_update" and self._own_roles_edit(request, m) else self._editable(request, m)
         if problem:
             raise serializers.ValidationError({"detail": problem})
         return m
@@ -133,12 +140,21 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
             if not can_assign_role(actor_role, new_role):
                 raise serializers.ValidationError({"role": "You cannot assign this role."})
             changes["role"] = [m.role, new_role]
-        if "branch_ids" in d or new_role != m.role:
+        held = m.roles
+        extra = {r for r in d.get("extra_roles", held) if r != new_role}
+        if "extra_roles" not in d:
+            extra.discard(m.role)  # changing the main role does not keep the old one as an extra
+        added = (extra | {new_role}) - set(held)
+        if "extra_roles" in d:
+            if any(not can_assign_role(actor_role, r) for r in added):
+                raise serializers.ValidationError({"extra_roles": "You can only give roles below your own."})
+        roles_after = extra | {new_role}
+        if "branch_ids" in d or new_role != m.role or "extra_roles" in d:
             ids = d.get("branch_ids", [b.pk for b in m.branches.all()])
             branches = list(Branch.unscoped.filter(restaurant=request.tenant, pk__in=ids))
             if len(branches) != len(set(ids)):
                 raise serializers.ValidationError({"branch_ids": "Unknown branch."})
-            if new_role == Role.RESTAURANT_ADMIN:
+            if roles_after == {Role.RESTAURANT_ADMIN}:
                 branches = []
             elif not branches:
                 raise serializers.ValidationError({"branch_ids": "Select at least one branch for this role."})
@@ -148,9 +164,17 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
             if before != sorted(b.pk for b in branches):
                 changes["branches"] = [before, sorted(b.pk for b in branches)]
             m.role = new_role
-            m.save(update_fields=["role", "updated_at"])
+            if m.active_role not in roles_after:
+                m.active_role = ""
+            m.save(update_fields=["role", "active_role", "updated_at"])
             m.branches.set(branches)
-            if new_role != Role.MANAGER:  # a branch manager that is no longer a manager stops being "the" manager
+            if set(extra) != set(held) - {m.role} or roles_after != set(held):
+                services.set_extra_roles(m, extra)
+            if roles_after != set(held):
+                changes["roles"] = [sorted(held), sorted(roles_after)]
+                if m.user_id != request.user.pk and Role.RESTAURANT_ADMIN in added | set(held) - roles_after:
+                    services.revoke_tokens(m.user)  # so two-step verification applies to what they hold now
+            if Role.MANAGER not in roles_after:  # a branch manager that is no longer a manager stops being "the" manager
                 Branch.unscoped.filter(restaurant=request.tenant, manager=m.user).update(manager=None)
         if "email" in d and d["email"].lower() != m.user.email:
             self._change_email(request, m, d["email"].lower(), changes)
@@ -164,7 +188,7 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
             changes["profile"] = sorted(user_fields)
         if changes:
             audit("staff.updated", actor=request.user, restaurant=request.tenant, obj=m, metadata={"changes": changes}, request=request)
-        m = Membership.objects.select_related("user").prefetch_related("branches").get(pk=m.pk)
+        m = Membership.objects.select_related("user").prefetch_related("branches", "extra_roles").get(pk=m.pk)
         return Response(member_json(m))
 
     # ---- activate / deactivate -----------------------------------------------------------------
@@ -218,7 +242,7 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     @action(detail=True, methods=["get"])
     def activity(self, request, pk=None):
         m = self.get_object()  # scoped: managers only see staff of their own branches
-        if ROLE_LEVEL[Role(m.role)] < ROLE_LEVEL[effective_role(request)]:
+        if ROLE_LEVEL[Role(m.top_role)] < ROLE_LEVEL[effective_role(request)]:
             raise NotFound()  # nobody reviews someone above them
         logs = (AuditLog.objects.filter(actor=m.user, restaurant=request.tenant).order_by("-created_at")[:50])
         return Response([{"action": a.action, "object_type": a.object_type, "object_id": a.object_id, "created_at": a.created_at} for a in logs])

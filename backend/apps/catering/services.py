@@ -161,7 +161,7 @@ def assign(request, request_id, user_id, qs):
         mem = Membership.objects.filter(user_id=user_id, restaurant=request.tenant, is_active=True, role__in=STAFF_ROLES).select_related("user").first()
         if mem is None:
             raise serializers.ValidationError({"user_id": "Choose an active staff member of this restaurant."})
-        if req.branch_id and mem.role != Role.RESTAURANT_ADMIN and not mem.branches.filter(pk=req.branch_id).exists():
+        if req.branch_id and Role.RESTAURANT_ADMIN not in mem.roles and not mem.branches.filter(pk=req.branch_id).exists():
             raise serializers.ValidationError({"user_id": "That person does not work at this request's branch."})
         req.assigned_to = mem.user
         who = mem.user.full_name or mem.user.email

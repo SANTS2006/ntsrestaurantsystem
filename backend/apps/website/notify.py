@@ -4,7 +4,7 @@ import logging
 
 from django.conf import settings
 
-from apps.accounts.models import User
+from apps.accounts.models import User, holds
 from apps.notifications.inapp import notify_users, staff_at
 from apps.notifications.services import queue_email
 from apps.tenants.models import PlatformSettings
@@ -17,8 +17,8 @@ def team_for(message):
         return list(User.objects.filter(is_platform_admin=True, is_active=True))
     if message.branch_id:
         return list(staff_at(message.restaurant, message.branch_id, ("restaurant_admin", "manager")))
-    return list(User.objects.filter(memberships__restaurant=message.restaurant, memberships__is_active=True,
-                                    memberships__role__in=("restaurant_admin", "manager"), is_active=True).distinct())
+    return list(User.objects.filter(holds(("restaurant_admin", "manager"), "memberships__"), memberships__restaurant=message.restaurant,
+                                    memberships__is_active=True, is_active=True).distinct())
 
 
 def inbox_path(message):

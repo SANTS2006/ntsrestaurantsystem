@@ -178,3 +178,7 @@ input.input { text-overflow: ellipsis; }
 .pick-row .tick { margin-top: 3px; } .pick-row > span { display: grid; min-width: 0; overflow-wrap: anywhere; } .pick-row.off { cursor: default; opacity: .65; } .pick-row .why { color: var(--warn); }
 .pick-row.all { margin-top: 10px; border-bottom: 0; }
 @media (max-width: 600px) { .bulk-bar { position: static; } .bulk-actions { margin-left: 0; width: 100%; } .bulk-actions .btn { flex: 1 1 140px; } }
+
+/* ---------- role switching ---------- */
+.role-switch { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.role-switch select { grid-column: 1 / -1; min-height: 38px; font-size: .9rem; text-transform: none; letter-spacing: normal; color: var(--text); background: var(--surface); }

@@ -16,7 +16,7 @@ from apps.tenants.models import Branch
 
 from .codes import consume_code, issue_code
 from .google import verify_google_id_token
-from .models import ConsentRecord, GoogleIdentity, Membership, OneTimeCode, Role, SetupToken, User
+from .models import ConsentRecord, ExtraRole, GoogleIdentity, Membership, OneTimeCode, Role, SetupToken, User
 from .permissions import accessible_branch_ids, can_assign_role, effective_role
 
 
@@ -165,18 +165,38 @@ def accept_setup(request, raw_token, password):
         set_new_password(request, user, password)
 
 
-def invite_staff(request, *, email, full_name, phone, role, branch_ids):
+def set_extra_roles(membership, roles):
+    ExtraRole.objects.filter(membership=membership).delete()
+    ExtraRole.objects.bulk_create([ExtraRole(membership=membership, role=r) for r in sorted(set(roles) - {membership.role})])
+    if hasattr(membership, "_prefetched_objects_cache"):
+        membership._prefetched_objects_cache.pop("extra_roles", None)
+
+
+def switch_role(request, role):
+    """Change which of the caller's own roles applies in this restaurant."""
+    membership = Membership.objects.filter(user=request.user, restaurant=request.tenant, is_active=True).first() if request.tenant else None
+    if membership is None or role not in membership.roles:
+        audit("auth.role_switch_refused", actor=request.user, restaurant=request.tenant, metadata={"role": str(role)[:30]}, request=request)
+        raise FlowError("role_not_held", "You do not have that role here.", 403)
+    before = membership.acting_role
+    membership.active_role = "" if role == membership.role else role
+    membership.save(update_fields=["active_role", "updated_at"])
+    audit("auth.role_switched", actor=request.user, restaurant=request.tenant, obj=membership, metadata={"from": before, "to": role}, request=request)
+    return membership
+
+
+def invite_staff(request, *, email, full_name, phone, role, branch_ids, extra_roles=()):
     tenant = request.tenant
     actor_role = effective_role(request)
     if tenant is None:
         raise FlowError("no_tenant", "Staff can only be added on a restaurant host.", 404)
-    if not can_assign_role(actor_role, role):
+    if not all(can_assign_role(actor_role, r) for r in {role, *extra_roles}):
         raise FlowError("role_not_allowed", "You cannot assign this role.", 403)
     allowed = accessible_branch_ids(request)
     branches = list(Branch.unscoped.filter(restaurant=tenant, pk__in=branch_ids))
     if len(branches) != len(set(branch_ids)) or any(b.pk not in allowed for b in branches):
         raise FlowError("branch_not_allowed", "One or more branches are not available to you.", 403)
-    if role != Role.RESTAURANT_ADMIN and not branches:
+    if {role, *extra_roles} != {Role.RESTAURANT_ADMIN} and not branches:
         raise FlowError("branch_required", "Select at least one branch for this role.")
     email = email.lower()
 
@@ -200,7 +220,11 @@ def invite_staff(request, *, email, full_name, phone, role, branch_ids):
             membership.save(update_fields=["role", "is_active"])
         else:
             membership = Membership.objects.create(user=user, restaurant=tenant, role=role)
-        membership.branches.set(branches if role != Role.RESTAURANT_ADMIN else [])
+        extra = set(extra_roles) - {role}
+        membership.branches.set(branches if {role, *extra} != {Role.RESTAURANT_ADMIN} else [])
+        membership.active_role = ""
+        membership.save(update_fields=["active_role"])
+        set_extra_roles(membership, extra)
         label = Role(role).label
         if fresh:
             raw = issue_setup_token(user, tenant)

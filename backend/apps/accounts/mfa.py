@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.db import models, transaction
 from django.utils import timezone
 
-from .models import MFADevice, Membership, RecoveryCode, User
+from .models import MFADevice, Membership, RecoveryCode, User, holds
 
 STEP, DIGITS, WINDOW = 30, 6, 1
 MAX_FAILS, LOCK_SECONDS = 5, 15 * 60
@@ -117,7 +117,7 @@ def required_for(user) -> bool:
     if user.is_platform_admin:
         return True
     roles = set(getattr(settings, "MFA_REQUIRED_ROLES", ("restaurant_admin",)))
-    return Membership.objects.filter(user=user, is_active=True, role__in=roles).exists()
+    return Membership.objects.filter(holds(list(roles)), user=user, is_active=True).exists()  # any role held, switched to or not
 
 
 # ---- enrolment ----------------------------------------------------------------------------------------------------

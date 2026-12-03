@@ -69,7 +69,7 @@ def check_manage(request, employee):
         return None if _self_ok(request, employee) else "You cannot handle your own pay."
     if role == Role.PLATFORM_ADMIN:
         return None
-    if not can_assign_role(role, employee.role):
+    if not can_assign_role(role, employee.top_role):
         return "You can only handle the pay of people below your own role."
     if role not in APPROVER_ROLES and not employees_in_scope(request).filter(pk=employee.pk).exists():
         return "This employee is outside your branches."

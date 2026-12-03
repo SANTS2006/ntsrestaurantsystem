@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth'
 import { Empty, ErrorState, Field, Modal, Skeleton, Spinner, useAsync, useDocumentTitle, useToast } from '../../ui/kit'
 import { useConfirm, usePrompt } from '../../ui/dialogs'
 
-type Member = { id: number; user_id: number; full_name: string; email: string; phone: string; role: string; role_label: string; is_active: boolean; invite_pending: boolean; branches: { id: number; name: string }[] }
+type Member = { id: number; user_id: number; full_name: string; email: string; phone: string; role: string; role_label: string; extra_roles: string[]; role_labels: string[]; is_active: boolean; invite_pending: boolean; branches: { id: number; name: string }[] }
 type BranchRow = { id: number; name: string; status: string }
 const ALL_ROLES: [string, string][] = [['manager', 'Branch Manager'], ['cashier', 'Cashier'], ['kitchen', 'Kitchen Staff'], ['waiter', 'Waiter'], ['waitress', 'Waitress'], ['delivery', 'Delivery Staff']]
 const msg = (e: unknown) => (e instanceof ApiError ? (Object.values(e.fieldErrors())[0] ?? e.message) : 'Something went wrong.')
@@ -21,14 +21,15 @@ export default function Staff() {
   const [role, setRole] = useState('')
   const [active, setActive] = useState('')
   const [page, setPage] = useState(1)
-  const [modal, setModal] = useState<{ kind: 'invite' } | { kind: 'edit'; m: Member } | { kind: 'activity'; m: Member } | null>(null)
+  const [modal, setModal] = useState<{ kind: 'invite' } | { kind: 'edit'; m: Member } | { kind: 'activity'; m: Member } | { kind: 'mine'; m: Member } | null>(null)
   const branches = useAsync(() => api<Page<BranchRow>>('/restaurants/branches/', { params: { page_size: 100 } }), [])
   const list = useAsync(() => api<Page<Member>>('/staff/members/', { params: { q, role, active, page } }), [q, role, active, page])
 
   async function act(m: Member, path: string, ok: string, reason?: string) {
     try { await api(`/staff/members/${m.id}/${path}/`, { body: reason ? { reason } : {} }); toast(ok); list.reload() } catch (e) { toast(msg(e)) }
   }
-  const editable = (m: Member) => m.user_id !== me?.id && (isAdmin ? m.role !== 'restaurant_admin' : m.role !== 'manager' && m.role !== 'restaurant_admin')
+  // nobody manages a person who holds a role at or above their own, whichever role that person is switched to
+  const editable = (m: Member) => m.user_id !== me?.id && ![m.role, ...(m.extra_roles ?? [])].some((r) => r === 'restaurant_admin' || (!isAdmin && r === 'manager'))
   return (
     <>
       <div className="toolbar"><h1 style={{ fontSize: '1.7rem', margin: 0, flex: 1 }}>Staff</h1><button className="btn" onClick={() => setModal({ kind: 'invite' })}><Plus size={18} aria-hidden /> Add staff</button></div>
@@ -42,10 +43,11 @@ export default function Staff() {
         {list.loading && !list.data ? <Skeleton h={100} /> : !list.data?.results.length ? <Empty title="No staff found" /> : (
           <table className="tbl"><thead><tr><th>Name</th><th>Role</th><th>Branches</th><th>Status</th><th /></tr></thead><tbody>
             {list.data.results.map((m) => (
-              <tr key={m.id}><td><b>{m.full_name || '—'}</b><div className="muted">{m.email}</div></td><td>{m.role_label}</td><td>{m.branches.map((b) => b.name).join(', ') || 'All'}</td>
+              <tr key={m.id}><td><b>{m.full_name || '—'}</b><div className="muted">{m.email}</div></td><td>{m.role_labels?.join(', ') || m.role_label}</td><td>{m.branches.map((b) => b.name).join(', ') || 'All'}</td>
                 <td><span className={`badge ${m.is_active ? 'active' : 'suspended'}`}>{m.is_active ? 'active' : 'inactive'}</span>{m.invite_pending && <span className="badge" style={{ marginLeft: 6 }}>invite pending</span>}</td>
                 <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button className="btn sm secondary" onClick={() => setModal({ kind: 'activity', m })}>Activity</button>
+                  {m.user_id === me?.id && me.role === 'restaurant_admin' && <button className="btn sm secondary" onClick={() => setModal({ kind: 'mine', m })}>My roles</button>}
                   {editable(m) && <>
                     <button className="btn sm secondary" onClick={() => setModal({ kind: 'edit', m })}>Edit</button>
                     {m.invite_pending && <button className="btn sm secondary" onClick={() => act(m, 'resend-invite', 'Invitation sent again.')}>Resend invite</button>}
@@ -60,6 +62,7 @@ export default function Staff() {
       {modal?.kind === 'invite' && <StaffForm roles={roles} branches={(branches.data?.results ?? []).filter((b) => b.status === 'active')} onClose={() => setModal(null)} onSaved={() => { setModal(null); list.reload() }} />}
       {modal?.kind === 'edit' && <StaffForm roles={roles} branches={(branches.data?.results ?? []).filter((b) => b.status === 'active')} member={modal.m} onClose={() => setModal(null)} onSaved={() => { setModal(null); list.reload() }} />}
       {modal?.kind === 'activity' && <Activity m={modal.m} onClose={() => setModal(null)} />}
+      {modal?.kind === 'mine' && <MyRoles m={modal.m} branches={(branches.data?.results ?? []).filter((b) => b.status === 'active')} onClose={() => setModal(null)} />}
     </>
   )
 }
@@ -69,6 +72,7 @@ function StaffForm({ roles, branches, member, onClose, onSaved }: { roles: [stri
   const confirm = useConfirm()
   const [v, setV] = useState({ full_name: member?.full_name ?? '', email: member?.email ?? '', phone: member?.phone ?? '', role: member?.role ?? roles[0]?.[0] ?? 'cashier' })
   const [sel, setSel] = useState<number[]>(member?.branches.map((b) => b.id) ?? [])
+  const [extra, setExtra] = useState<string[]>(member?.extra_roles ?? [])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const toggle = (id: number) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id])
@@ -85,8 +89,8 @@ function StaffForm({ roles, branches, member, onClose, onSaved }: { roles: [stri
     if (emailChanged && !(await confirm({ title: 'Change this email address?', message: member.invite_pending ? `The invitation will be sent again to ${v.email.trim()}.` : `${member.full_name || member.email} will be signed out everywhere and must confirm ${v.email.trim()} with a code before signing in again.`, confirmLabel: 'Change email' }))) return
     setBusy(true)
     try {
-      if (member) await api(`/staff/members/${member.id}/`, { method: 'PATCH', body: { full_name: v.full_name.trim(), phone: v.phone, role: v.role, branch_ids: sel, ...(emailChanged ? { email: v.email.trim() } : {}) } })
-      else await api('/staff/invitations/', { body: { full_name: v.full_name.trim(), email: v.email.trim(), phone: v.phone, role: v.role, branch_ids: sel } })
+      if (member) await api(`/staff/members/${member.id}/`, { method: 'PATCH', body: { full_name: v.full_name.trim(), phone: v.phone, role: v.role, extra_roles: extra.filter((r) => r !== v.role), branch_ids: sel, ...(emailChanged ? { email: v.email.trim() } : {}) } })
+      else await api('/staff/invitations/', { body: { full_name: v.full_name.trim(), email: v.email.trim(), phone: v.phone, role: v.role, extra_roles: extra.filter((r) => r !== v.role), branch_ids: sel } })
       toast(member ? 'Staff member updated.' : 'Invitation sent. They will receive a secure link to set their password.')
       onSaved()
     } catch (err) { setErrors(err instanceof ApiError ? { ...err.fieldErrors(), form: err.message } : { form: msg(err) }) } finally { setBusy(false) }
@@ -99,12 +103,51 @@ function StaffForm({ roles, branches, member, onClose, onSaved }: { roles: [stri
         <Field label="Email address" error={errors.email} hint={member ? 'Fix a mistake here. They must confirm the new address before signing in again.' : 'A secure password-setup link is sent here.'}>{(p) => <input {...p} className="input" type="email" placeholder="Enter the email address" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />}</Field>
         <Field label="Phone (optional)" error={errors.phone}>{(p) => <input {...p} className="input" type="tel" placeholder="Enter the phone number" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />}</Field>
         <Field label="Role" error={errors.role}>{(p) => <select {...p} className="input" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>{roles.map(([r, l]) => <option key={r} value={r}>{l}</option>)}</select>}</Field>
+        <ExtraRoles roles={roles.filter(([r]) => r !== v.role)} value={extra} onChange={setExtra} error={errors.extra_roles} />
         <fieldset style={{ border: '1px solid var(--border)', borderRadius: 10, marginBottom: 14 }}><legend>Branches</legend>
           {branches.map((b) => <label key={b.id} style={{ display: 'block' }}><input type="checkbox" checked={sel.includes(b.id)} onChange={() => toggle(b.id)} /> {b.name}</label>)}
           {errors.branch_ids && <p className="err">{errors.branch_ids}</p>}
         </fieldset>
         <button className="btn" disabled={busy}>{busy ? <Spinner /> : member ? 'Save changes' : 'Send invitation'}</button>
       </form>
+    </Modal>
+  )
+}
+
+function ExtraRoles({ roles, value, onChange, error }: { roles: [string, string][]; value: string[]; onChange: (v: string[]) => void; error?: string }) {
+  return (
+    <fieldset style={{ border: '1px solid var(--border)', borderRadius: 10, marginBottom: 14 }}><legend>Additional roles (optional)</legend>
+      <p className="hint">They can switch between their roles. Only the role they are working as applies.</p>
+      {roles.map(([r, l]) => <label key={r} style={{ display: 'block' }}><input type="checkbox" checked={value.includes(r)} onChange={() => onChange(value.includes(r) ? value.filter((x) => x !== r) : [...value, r])} /> {l}</label>)}
+      {error && <p className="err">{error}</p>}
+    </fieldset>
+  )
+}
+
+/** The administrator's own extra roles, so they can also work as a manager, cashier and so on. */
+function MyRoles({ m, branches, onClose }: { m: Member; branches: BranchRow[]; onClose: () => void }) {
+  const [extra, setExtra] = useState<string[]>(m.extra_roles ?? [])
+  const [sel, setSel] = useState<number[]>(m.branches.map((b) => b.id))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function save() {
+    if (extra.length && !sel.length) return setError('Choose at least one branch to work at in these roles.')
+    setBusy(true); setError('')
+    try {
+      await api(`/staff/members/${m.id}/`, { method: 'PATCH', body: { extra_roles: extra, branch_ids: sel } })
+      window.location.reload() // the role switcher appears with the new roles
+    } catch (e) { setError(msg(e)); setBusy(false) }
+  }
+  return (
+    <Modal title="My roles" onClose={onClose}>
+      <ExtraRoles roles={ALL_ROLES} value={extra} onChange={setExtra} />
+      {extra.length > 0 && (
+        <fieldset style={{ border: '1px solid var(--border)', borderRadius: 10, marginBottom: 14 }}><legend>Branches I work at in these roles</legend>
+          {branches.map((b) => <label key={b.id} style={{ display: 'block' }}><input type="checkbox" checked={sel.includes(b.id)} onChange={() => setSel(sel.includes(b.id) ? sel.filter((x) => x !== b.id) : [...sel, b.id])} /> {b.name}</label>)}
+        </fieldset>
+      )}
+      {error && <p className="err" role="alert">{error}</p>}
+      <button className="btn" disabled={busy} onClick={() => void save()}>{busy ? <Spinner /> : 'Save my roles'}</button>
     </Modal>
   )
 }

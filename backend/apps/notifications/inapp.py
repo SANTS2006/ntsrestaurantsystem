@@ -32,8 +32,10 @@ def staff_at(restaurant, branch_id, roles):
     """Users with one of `roles` at this branch (restaurant administrators belong to every branch)."""
     from apps.accounts.models import User
 
-    q = Q(memberships__restaurant=restaurant, memberships__is_active=True, memberships__role__in=roles)
-    q &= Q(memberships__role="restaurant_admin") | Q(memberships__branches=branch_id)
+    from apps.accounts.models import holds
+
+    q = Q(memberships__restaurant=restaurant, memberships__is_active=True) & holds(roles, "memberships__")
+    q &= holds(["restaurant_admin"], "memberships__") | Q(memberships__branches=branch_id)
     return User.objects.filter(q, is_active=True).distinct()
 
 

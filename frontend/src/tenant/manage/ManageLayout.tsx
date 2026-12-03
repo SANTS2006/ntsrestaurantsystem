@@ -6,6 +6,7 @@ import { useNotifications } from '../../lib/live'
 import { STAFF_ALL, can, canOpen } from '../../lib/permissions'
 import { Empty, PageLoader } from '../../ui/kit'
 import { MfaSettings } from '../../ui/Mfa'
+import { RoleSwitcher } from '../../ui/RoleSwitcher'
 import Shell, { type NavGroup } from '../../ui/Shell'
 import { useSite } from '../SiteContext'
 
@@ -51,7 +52,7 @@ export default function ManageLayout() {
   ]
   const logo = site.restaurant.logo ? (site.restaurant.logo.startsWith('http') ? site.restaurant.logo : `${API_URL}${site.restaurant.logo}`) : null
   return (
-    <Shell brand={site.restaurant.name} tagline="Restaurant workspace" logo={logo} groups={groups} user={{ name: me.full_name || me.email, role: LABEL[role] ?? role, email: me.email, avatar: me.avatar }} onLogout={() => void signOut()} profilePath="/manage/profile" footerLink={{ to: '/', label: 'View website' }}>
+    <Shell brand={site.restaurant.name} tagline="Restaurant workspace" logo={logo} groups={groups} user={{ name: me.full_name || me.email, role: LABEL[role] ?? role, email: me.email, avatar: me.avatar }} onLogout={() => void signOut()} profilePath="/manage/profile" roleSwitch={me.roles && me.roles.length > 1 ? <RoleSwitcher roles={me.roles} active={role} /> : undefined} footerLink={{ to: '/', label: 'View website' }}>
       {me.mfa?.enforced && me.mfa.required && !me.mfa.enabled ? <MfaSettings forced /> : STAFF_ALL.includes(role) ? (canOpen(role, loc.pathname.split('/')[2] ?? '') ? <Outlet /> : <Empty title="This page is not available for your role">Ask the restaurant administrator if you need access. <Link to="/manage/orders">Go to orders</Link></Empty>) : <Empty title="No access">This area is for restaurant staff. <Link to="/account">Go to your account</Link></Empty>}
     </Shell>
   )

@@ -58,7 +58,7 @@ def authenticate_ws(token, tenant):
         m = Membership.objects.filter(user=user, restaurant=tenant, is_active=True).first()
         if m is None:
             return None
-        role = m.role
+        role = m.acting_role
     if role not in ALLOWED_ROLES:
         return None
     if role in (Role.PLATFORM_ADMIN, Role.RESTAURANT_ADMIN):

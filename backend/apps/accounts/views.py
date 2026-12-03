@@ -15,7 +15,7 @@ from apps.core.models import audit
 from . import mfa, services
 from .google import GoogleAuthError
 from .models import Role, User
-from .permissions import IsManagerOrAbove, accessible_branch_ids, effective_role
+from .permissions import IsManagerOrAbove, accessible_branch_ids, effective_role, get_membership
 
 MAX_FAILED = 5
 LOCK_SECONDS = 15 * 60
@@ -97,9 +97,29 @@ class MeView(APIView):
             "avatar": request.build_absolute_uri(u.avatar.url) if u.avatar else None,
             "role": effective_role(request),  # derived server-side for display only
             "branch_ids": sorted(accessible_branch_ids(request)),
+            "roles": held_roles(request),
             "must_change_password": u.must_change_password,
             "mfa": {"enabled": u.mfa_enabled, "required": mfa.required_for(u), "enforced": mfa.enforced(), "challenge": mfa.challenge_required(u), "switched_on": mfa.switched_on()},
         }})
+
+
+def held_roles(request):
+    """The roles the signed-in person can switch between on this restaurant (empty for customers and the platform)."""
+    m = get_membership(request)
+    if m is None or request.user.is_platform_admin or m.role == Role.CUSTOMER:
+        return []
+    return [{"role": r, "label": Role(r).label} for r in m.roles]
+
+
+class SwitchRoleView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            m = services.switch_role(request, request.data.get("role"))
+        except services.FlowError as e:
+            return err(e.code, e.message, e.status)
+        return Response({"success": True, "data": {"role": m.acting_role}})
 
 
 class ChangePasswordView(APIView):
@@ -237,6 +257,7 @@ class StaffInviteSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     role = serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)])
     branch_ids = serializers.ListField(child=serializers.IntegerField(), required=False, default=list)
+    extra_roles = serializers.ListField(child=serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)]), required=False, default=list)
 
 
 class StaffInvitationView(APIView):

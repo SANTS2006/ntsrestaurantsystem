@@ -16,7 +16,7 @@ def get_membership(request):
     tenant = getattr(request, "tenant", None)
     user = request.user
     if tenant is not None and user and user.is_authenticated:
-        membership = user.memberships.filter(restaurant=tenant, is_active=True).first()
+        membership = user.memberships.filter(restaurant=tenant, is_active=True).prefetch_related("extra_roles").first()
     request._membership_cache = membership
     return membership
 
@@ -26,7 +26,7 @@ def effective_role(request):
     if user and user.is_authenticated and user.is_platform_admin:
         return Role.PLATFORM_ADMIN
     m = get_membership(request)
-    return m.role if m else None
+    return m.acting_role if m else None  # only the role switched to grants anything
 
 
 def role_level(request):

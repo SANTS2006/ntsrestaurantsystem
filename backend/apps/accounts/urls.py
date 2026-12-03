@@ -8,6 +8,7 @@ urlpatterns = [
     path("google/", views.GoogleLoginView.as_view()),
     path("token/refresh/", TokenRefreshView.as_view()),
     path("me/", views.MeView.as_view()),
+    path("switch-role/", views.SwitchRoleView.as_view()),
     path("change-password/", views.ChangePasswordView.as_view()),
     path("profile/", profile_views.ProfileView.as_view()),
     path("profile/avatar/", profile_views.AvatarView.as_view()),

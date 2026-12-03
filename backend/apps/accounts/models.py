@@ -83,6 +83,8 @@ class Membership(TimeStampedModel):
     branches = models.ManyToManyField("tenants.Branch", blank=True, related_name="memberships")
     is_active = models.BooleanField(default=True)
     preferences = models.JSONField(default=dict, blank=True)  # e.g. {"order_emails": true, "promotions": false}
+    # Role switching: `role` is the main role, ExtraRole rows are further ones, `active_role` is the one switched to ("" = main).
+    active_role = models.CharField(max_length=20, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "restaurant"], name="uniq_membership_per_tenant")]
@@ -90,6 +92,39 @@ class Membership(TimeStampedModel):
 
     def __str__(self):
         return f"{self.user.email} @ {self.restaurant.slug} ({self.role})"
+
+    @property
+    def roles(self):
+        """Every role this person holds here, the most powerful first."""
+        held = {self.role}
+        if self.pk and self.role != Role.CUSTOMER:
+            held |= {x.role for x in self.extra_roles.all()}
+        return sorted(held, key=lambda r: (ROLE_LEVEL[r], r))
+
+    @property
+    def top_role(self):
+        """The most powerful role held: what others must outrank to manage this person, whichever role is switched to."""
+        return self.roles[0]
+
+    @property
+    def acting_role(self):
+        """The only role whose permissions apply right now."""
+        return self.active_role if self.active_role and self.active_role in self.roles else self.role
+
+
+class ExtraRole(models.Model):
+    """A further staff role of a membership, which its holder can switch to."""
+
+    membership = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="extra_roles")
+    role = models.CharField(max_length=20, choices=[(r, l) for r, l in Role.choices if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["membership", "role"], name="uniq_extra_role")]
+
+
+def holds(roles, prefix=""):
+    """Query filter: holds one of `roles`, as the main or an extra role. `prefix` e.g. "memberships__". Use with distinct()."""
+    return models.Q(**{f"{prefix}role__in": roles}) | models.Q(**{f"{prefix}extra_roles__role__in": roles})
 
 
 class OneTimeCode(TimeStampedModel):

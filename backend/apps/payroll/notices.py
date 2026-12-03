@@ -11,7 +11,7 @@ import logging
 
 from django.db import transaction
 
-from apps.accounts.models import Role, User
+from apps.accounts.models import Role, User, holds
 from apps.notifications.inapp import notify_users
 from apps.notifications.services import queue_email
 
@@ -35,8 +35,8 @@ EMAIL_TEAM = {"generated", "submitted", "approved", "rejected", "cancelled", "pa
 
 
 def admins_of(restaurant):
-    return list(User.objects.filter(memberships__restaurant=restaurant, memberships__is_active=True,
-                                    memberships__role=Role.RESTAURANT_ADMIN, is_active=True).distinct())
+    return list(User.objects.filter(holds([Role.RESTAURANT_ADMIN], "memberships__"), memberships__restaurant=restaurant,
+                                    memberships__is_active=True, is_active=True).distinct())
 
 
 def _name(user):
