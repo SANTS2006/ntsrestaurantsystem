@@ -89,9 +89,12 @@ function StaffForm({ roles, branches, member, onClose, onSaved }: { roles: [stri
     if (emailChanged && !(await confirm({ title: 'Change this email address?', message: member.invite_pending ? `The invitation will be sent again to ${v.email.trim()}.` : `${member.full_name || member.email} will be signed out everywhere and must confirm ${v.email.trim()} with a code before signing in again.`, confirmLabel: 'Change email' }))) return
     setBusy(true)
     try {
-      if (member) await api(`/staff/members/${member.id}/`, { method: 'PATCH', body: { full_name: v.full_name.trim(), phone: v.phone, role: v.role, extra_roles: extra.filter((r) => r !== v.role), branch_ids: sel, ...(emailChanged ? { email: v.email.trim() } : {}) } })
+      let sent: string | null = null
+      if (member) ({ email_sent: sent = null } = await api<{ email_sent?: string | null }>(`/staff/members/${member.id}/`, { method: 'PATCH', body: { full_name: v.full_name.trim(), phone: v.phone, role: v.role, extra_roles: extra.filter((r) => r !== v.role), branch_ids: sel, ...(emailChanged ? { email: v.email.trim() } : {}) } }))
       else await api('/staff/invitations/', { body: { full_name: v.full_name.trim(), email: v.email.trim(), phone: v.phone, role: v.role, extra_roles: extra.filter((r) => r !== v.role), branch_ids: sel } })
-      toast(member ? 'Staff member updated.' : 'Invitation sent. They will receive a secure link to set their password.')
+      toast(!member ? 'Invitation sent. They will receive a secure link to set their password.'
+        : sent === 'invitation' ? `Staff member updated. A new invitation link was sent to ${v.email.trim()}.`
+        : sent === 'code' ? `Staff member updated. A notice and confirmation code were sent to ${v.email.trim()}.` : 'Staff member updated.')
       onSaved()
     } catch (err) { setErrors(err instanceof ApiError ? { ...err.fieldErrors(), form: err.message } : { form: msg(err) }) } finally { setBusy(false) }
   }

@@ -68,7 +68,28 @@ def test_pending_invitation_is_resent_to_the_corrected_address(world, clean):  #
     m.branches.set([world["a1"]])
     r = client_for(world["admin_a"], "alpha").patch(f"{S}{m.pk}/", {"email": "cook@a.com"}, format="json")
     assert r.status_code == 200
-    assert any(o["to"] == "cook@a.com" and "invited" in o["subject"] for o in ConsoleProvider.outbox)
+    assert any(o["to"] == "cook@a.com" and "invited" in o["subject"] and "setup-password?token=" in o["html"] for o in ConsoleProvider.outbox)
+    assert r.data["email_sent"] == "invitation"
+    assert not any(o["to"] == "typo@a.cmo" for o in ConsoleProvider.outbox)  # a mistyped address may belong to a stranger
+
+
+def test_activated_staff_get_a_notice_with_a_code_and_old_codes_stop_working(world, clean):  # noqa: F811
+    from apps.accounts import codes
+
+    cashier = world["cashier_a1"]
+    old_code = codes.issue_code(cashier, "password_reset", world["a"])  # sent to the old address a moment ago
+    m = member(world, "cashier_a1")
+    admin = client_for(world["admin_a"], "alpha")
+    for address in ("first@a.com", "second@a.com"):  # twice in a row: the resend cooldown must not silence the second
+        r = admin.patch(f"{S}{m.pk}/", {"email": address}, format="json")
+        assert r.status_code == 200
+        mail = [o for o in ConsoleProvider.outbox if o["to"] == address]
+        assert len(mail) == 1 and "was updated" in mail[0]["subject"] and "verify-email?email=" in mail[0]["html"]
+        cashier.refresh_from_db()
+        cashier.email_verified = True
+        cashier.save(update_fields=["email_verified"])
+    assert r.data["email_sent"] == "code"
+    assert not codes.consume_code(cashier, "password_reset", old_code)
 
 
 # ------------------------------------------------------------------ own profile

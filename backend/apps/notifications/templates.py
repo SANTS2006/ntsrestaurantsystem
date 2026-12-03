@@ -176,6 +176,12 @@ def _render(template, ctx, restaurant=None):
         return f"Your {brand} account has been activated", _layout(brand, color, "Account activated", (
             f"<p>Hello {name}, your account at <b>{escape(brand)}</b> has been activated again. You can sign in now.</p>"
             + _button(ctx["login_url"], "Sign in", color)))
+    if template == "email_updated":
+        return f"Your {brand} sign-in email was updated", _layout(brand, color, "Your email address was updated", (
+            f"<p>Hello {name}, your sign-in email at <b>{escape(brand)}</b> is now <b>{escape(ctx['email'])}</b>. You have been signed out everywhere.</p>"
+            f"<p>Confirm this address with the code below, then sign in with your usual password.</p>{_code_block(ctx['code'])}"
+            f"<p>The code expires in {_minutes()} minutes. You can ask for a new one on the confirmation page.</p>"
+            + _button(ctx["verify_url"], "Confirm my email address", color)))
     if template == "email_changed":
         return f"Your {brand} email address was changed", _layout(brand, color, "Email address changed", (
             f"<p>Hello {name}, the sign-in email on your account was changed to <b>{escape(ctx['new_email'])}</b>. "

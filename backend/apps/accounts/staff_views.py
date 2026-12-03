@@ -6,6 +6,8 @@ Rules enforced on the server for every call:
   manager's own; a manager can never give anyone access to a branch they do not manage;
 * customers are never listed here; names/phones of people who also work elsewhere are not editable from this restaurant.
 """
+from urllib.parse import quote
+
 from django.db import transaction
 from django.db.models import Q
 from rest_framework import mixins, serializers, viewsets
@@ -18,7 +20,7 @@ from apps.core.models import AuditLog, audit
 from apps.tenants.models import Branch
 
 from . import services
-from .models import ROLE_LEVEL, Membership, Role, User, holds
+from .models import ROLE_LEVEL, Membership, OneTimeCode, Role, User, holds
 from .permissions import IsManagerOrAbove, accessible_branch_ids, can_assign_role, effective_role
 
 
@@ -115,16 +117,19 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
         user.email_verified = False
         user.token_version += 1  # signs them out everywhere
         user.save(update_fields=["email", "email_verified", "token_version"])
+        # codes already sent went to the old address: they stop working, and a new one can be sent at once
+        OneTimeCode.objects.filter(user=user, consumed_at__isnull=True).delete()
         if pending:  # never accepted the invitation: send it again, to the right address
             raw = services.issue_setup_token(user, request.tenant)
             queue_email("staff_invitation", new, {"name": user.full_name, "email": new, "role_label": Role(m.role).label,
                         "setup_url": services.setup_url(request.tenant, raw), "login_url": services.login_url(request.tenant)}, restaurant=request.tenant)
         else:
             code = codes.issue_code(user, "verify_email", request.tenant)
-            if code:
-                queue_email("verify_email", new, {"name": user.full_name, "code": code}, restaurant=request.tenant)
+            queue_email("email_updated", new, {"name": user.full_name, "email": new, "code": code,
+                        "verify_url": f"{request.tenant.public_url}/verify-email?email={quote(new)}"}, restaurant=request.tenant)
             queue_email("email_changed", old, {"name": user.full_name, "new_email": new}, restaurant=request.tenant)
         changes["email"] = [old, new]
+        return "invitation" if pending else "code"
 
     # ---- edit ----------------------------------------------------------------------------------
     @transaction.atomic
@@ -135,6 +140,7 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
         d = s.validated_data
         actor_role = effective_role(request)
         changes = {}
+        email_sent = None
         new_role = d.get("role", m.role)
         if new_role != m.role:
             if not can_assign_role(actor_role, new_role):
@@ -177,7 +183,7 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
             if Role.MANAGER not in roles_after:  # a branch manager that is no longer a manager stops being "the" manager
                 Branch.unscoped.filter(restaurant=request.tenant, manager=m.user).update(manager=None)
         if "email" in d and d["email"].lower() != m.user.email:
-            self._change_email(request, m, d["email"].lower(), changes)
+            email_sent = self._change_email(request, m, d["email"].lower(), changes)
         user_fields = {k: d[k] for k in ("full_name", "phone") if k in d}
         if user_fields:
             if Membership.objects.filter(user=m.user).exclude(restaurant=request.tenant).exists():
@@ -189,7 +195,7 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
         if changes:
             audit("staff.updated", actor=request.user, restaurant=request.tenant, obj=m, metadata={"changes": changes}, request=request)
         m = Membership.objects.select_related("user").prefetch_related("branches", "extra_roles").get(pk=m.pk)
-        return Response(member_json(m))
+        return Response({**member_json(m), "email_sent": email_sent})
 
     # ---- activate / deactivate -----------------------------------------------------------------
     @action(detail=True, methods=["post"])
