@@ -50,6 +50,10 @@ class SubscriptionPlan(TimeStampedModel):
     interval = models.CharField(max_length=10, choices=[("month", "Monthly"), ("year", "Yearly")], default="month")
     features = models.JSONField(default=list, blank=True)
     max_branches = models.PositiveIntegerField(null=True, blank=True)
+    max_users = models.PositiveIntegerField(null=True, blank=True)  # active staff accounts, administrators included; empty = unlimited
+    annual_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)  # price of a year, for monthly plans that also sell yearly
+    trial_days = models.PositiveSmallIntegerField(default=14)  # 0 = no free trial
+    entitlements = models.JSONField(default=dict, blank=True)  # {feature code: true}; empty = every feature
     is_active = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
     sort_order = models.PositiveIntegerField(default=0)

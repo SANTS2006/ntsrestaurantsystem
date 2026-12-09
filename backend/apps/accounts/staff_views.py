@@ -220,6 +220,9 @@ class StaffViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     def activate(self, request, pk=None):
         m = self._locked(request, pk)
         if not m.is_active:
+            from apps.billing import services as billing
+
+            billing.lock_and_check(request.tenant, "users")  # reactivating counts as adding a user
             m.is_active = True
             m.save(update_fields=["is_active", "updated_at"])
             audit("staff.activated", actor=request.user, restaurant=request.tenant, obj=m, request=request)

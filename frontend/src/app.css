@@ -182,3 +182,8 @@ input.input { text-overflow: ellipsis; }
 /* ---------- role switching ---------- */
 .role-switch { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .role-switch select { grid-column: 1 / -1; min-height: 38px; font-size: .9rem; text-transform: none; letter-spacing: normal; color: var(--text); background: var(--surface); }
+
+/* ---------- subscription usage and the payment-required notice ---------- */
+.meter { margin-bottom: 14px; } .meter-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.meter-bar { height: 10px; border-radius: 999px; background: var(--bg-soft); overflow: hidden; } .meter-bar span { display: block; height: 100%; border-radius: 999px; background: var(--brand); transition: width .4s; } .meter-bar span.near { background: var(--warn); } .meter-bar span.full { background: var(--danger); }
+.pay-required { display: flex; gap: 14px; align-items: flex-start; font-size: 1.02rem; } .pay-required > svg { flex: none; margin-top: 2px; } .pay-required p { margin: 4px 0 0; }

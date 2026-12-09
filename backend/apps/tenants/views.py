@@ -81,7 +81,12 @@ class BranchViewSet(BranchScopedQuerysetMixin, viewsets.ModelViewSet):
         return [IsRestaurantAdminOrAbove()]  # only restaurant admins create/edit/suspend branches
 
     def perform_create(self, serializer):
-        branch = serializer.save(restaurant=self.request.tenant)
+        from apps.billing import services as billing
+
+        with billing.limit_guard(self.request.tenant, "branches"):  # the plan's branch limit, checked on the server for every way in
+            if billing.usage_of(self.request.tenant)["branches"] >= 1:
+                billing.require_feature(self.request.tenant, "multi_branch")
+            branch = serializer.save(restaurant=self.request.tenant)
         audit("branch.created", actor=self.request.user, restaurant=self.request.tenant, obj=branch, request=self.request)
 
     def perform_update(self, serializer):
@@ -97,6 +102,10 @@ class BranchViewSet(BranchScopedQuerysetMixin, viewsets.ModelViewSet):
             if Shift.unscoped.filter(branch=branch, status="open").exists():
                 raise serializers.ValidationError({"detail": "Close the open cashier shifts at this branch before suspending it."})
         if branch.status != status_value:
+            if status_value == Branch.Status.ACTIVE:
+                from apps.billing import services as billing
+
+                billing.lock_and_check(request.tenant, "branches")  # reactivating counts as adding one
             branch.status = status_value
             branch.save(update_fields=["status", "updated_at"])
             audit(f"branch.{'suspended' if status_value == Branch.Status.SUSPENDED else 'activated'}", actor=request.user,

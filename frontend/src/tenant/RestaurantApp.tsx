@@ -63,6 +63,7 @@ const GalleryAdmin = lazy(() => import('./manage/pages').then((m) => ({ default:
 const Inventory = lazy(() => import('./manage/pages').then((m) => ({ default: m.Inventory })))
 const Products = lazy(() => import('./manage/pages').then((m) => ({ default: m.Products })))
 const ServicesAdmin = lazy(() => import('./manage/pages').then((m) => ({ default: m.ServicesAdmin })))
+const Billing = lazy(() => import('./manage/Billing'))
 const PageBuilder = lazy(() => import('../ui/builder/Builder'))
 const SiteContent = lazy(() => import('./manage/pages').then((m) => ({ default: m.SiteContent })))
 const Receipt = lazy(() => import('./Receipt'))
@@ -227,6 +228,7 @@ export default function RestaurantApp() {
           <Route path="gallery" element={<GalleryAdmin />} />
           <Route path="site" element={<SiteContent />} />
           <Route path="builder" element={<PageBuilder />} />
+          <Route path="billing" element={<Billing />} />
           <Route path="*" element={<NotFound title="That page is not part of the workspace" links={[{ to: '/manage', label: 'Go to the workspace' }, { to: '/', label: 'View website' }]} />} />
           <Route path="website-contact" element={<WebsiteMessages subtitle="Messages sent through your restaurant website’s contact form." />} />
         </Route>

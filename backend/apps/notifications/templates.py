@@ -143,6 +143,10 @@ def _render(template, ctx, restaurant=None):
         return f"Invoice {ctx['number']} from {brand}", _layout(brand, color, f"Invoice {escape(ctx['number'])}", (
             f"<p>Hello {name}, an invoice for <b>{escape(ctx['total'])}</b> has been issued to you by {escape(brand)}. "
             f"Payment is due by <b>{escape(ctx['due'])}</b>. Please contact the restaurant for a copy or payment details.</p>"))
+    if template == "billing_notice":
+        rows = "".join(f"<li>{escape(line)}</li>" for line in ctx["lines"] if line)
+        return f"{ctx['subject']}", _layout(brand, color, escape(ctx["heading"]), (
+            f"<p>Hello {name},</p><p>{escape(ctx['text'])}</p>" + (f"<ul>{rows}</ul>" if rows else "") + _button(ctx["url"], "Open", color)))
     if template == "payroll_update":
         rows = "".join(f"<li>{escape(line)}</li>" for line in ctx["lines"])
         note = f"<p>{escape(ctx['note'])}</p>" if ctx["note"] else ""

@@ -50,6 +50,12 @@ class TenantMiddleware:
         if restaurant is not None and restaurant.status != "active":
             return _deny(403, "restaurant_suspended", "This restaurant is currently unavailable.")
         request.is_platform, request.tenant = is_platform, restaurant
+        if restaurant is not None:
+            from apps.billing import access
+
+            refused = access.gate(request, restaurant)  # inactive subscription, or a module the plan does not include
+            if refused is not None:
+                return refused
         token = set_current_tenant(restaurant)
         try:
             return self.get_response(request)

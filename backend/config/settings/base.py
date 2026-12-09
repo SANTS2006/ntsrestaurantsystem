@@ -199,6 +199,9 @@ BREVO_API_KEY = env("BREVO_API_KEY", "")
 BREVO_SENDER_EMAIL = env("BREVO_SENDER_EMAIL", "")
 BREVO_SENDER_NAME = env("BREVO_SENDER_NAME", "NTS Restaurant Platform")
 EMAIL_ENQUEUE_ON_COMMIT = True
+BILLING_GRACE_DAYS = int(env("BILLING_GRACE_DAYS", "0"))  # days after the period ends before access stops
+BILLING_INVOICE_DAYS_BEFORE = int(env("BILLING_INVOICE_DAYS_BEFORE", "7"))
+TRIAL_DAYS = int(env("TRIAL_DAYS", "14"))  # for a restaurant registered without a plan
 EMAIL_IN_BACKGROUND = False  # prod.py turns this on when there is no queue server
 CELERY_TASK_ALWAYS_EAGER = not REDIS_URL  # no broker locally -> run tasks inline
 
@@ -244,7 +247,7 @@ QR_MAX_PENDING_PER_TABLE = 5
 WS_AUTH_TIMEOUT_SECONDS = 5
 
 # ---- Phase 13: backups and monitoring -------------------------------------------------------------------------
-INSTALLED_APPS += ["apps.backups", "apps.finance", "apps.procurement", "apps.floor", "apps.website"]
+INSTALLED_APPS += ["apps.backups", "apps.finance", "apps.procurement", "apps.floor", "apps.website", "apps.billing"]
 R2_ACCOUNT_ID = env("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", "")
@@ -261,6 +264,7 @@ from celery.schedules import crontab  # noqa: E402
 
 CELERY_BEAT_SCHEDULE = {  # run with: celery -A config beat
     "payments-reconcile": {"task": "apps.payments.tasks.reconcile_payments", "schedule": 300.0},
+    "billing-cycle": {"task": "apps.billing.tasks.run_billing", "schedule": 300.0},
     "backup-daily": {"task": "apps.backups.tasks.scheduled_backup", "schedule": crontab(hour=2, minute=0)},
     "backup-prune": {"task": "apps.backups.tasks.prune_backups", "schedule": crontab(hour=3, minute=0)},
     "backup-verify-weekly": {"task": "apps.backups.tasks.verify_latest", "schedule": crontab(hour=4, minute=0, day_of_week=0)},

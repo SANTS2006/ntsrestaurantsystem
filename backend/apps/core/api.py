@@ -20,7 +20,7 @@ def exception_handler(exc, context):
         "error": {
             "code": getattr(getattr(exc, "detail", None), "code", None) or getattr(exc, "default_code", "error"),  # a specific code (e.g. mfa_enrollment_required) wins
             "message": str(message),
-            "details": None if isinstance(data, dict) and "detail" in data else data,
+            "details": getattr(exc, "extra", None) or (None if isinstance(data, dict) and "detail" in data else data),
         },
     }
     return response

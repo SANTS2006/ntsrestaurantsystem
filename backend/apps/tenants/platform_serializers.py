@@ -74,9 +74,21 @@ class PublicPlatformSettingsSerializer(serializers.ModelSerializer):
 class SubscriptionPlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = SubscriptionPlan
-        fields = ["id", "name", "slug", "description", "price", "currency", "interval", "features",
-                  "max_branches", "is_active", "is_featured", "sort_order"]
+        fields = ["id", "name", "slug", "description", "price", "annual_price", "currency", "interval", "features", "trial_days", "entitlements",
+                  "max_branches", "max_users", "is_active", "is_featured", "sort_order"]
         read_only_fields = ["currency"]  # always SLE
+
+    def validate_trial_days(self, value):
+        if value > 90:
+            raise serializers.ValidationError("A trial can last at most 90 days.")
+        return value
+
+    def validate_entitlements(self, value):
+        from apps.billing.services import FEATURES
+
+        if not isinstance(value, dict) or set(value) - set(FEATURES) or not all(isinstance(v, bool) for v in value.values()):
+            raise serializers.ValidationError("Entitlements must map feature codes to true or false.")
+        return value
 
     def validate_features(self, value):
         if not isinstance(value, list) or not all(isinstance(f, str) and len(f) <= 120 for f in value):

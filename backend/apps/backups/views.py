@@ -119,7 +119,7 @@ class CronView(APIView):
 
     permission_classes = []
     authentication_classes: list = []
-    JOBS = ("ping", "backup", "prune", "verify", "reconcile")
+    JOBS = ("ping", "backup", "prune", "verify", "reconcile", "billing")
 
     def post(self, request, job):
         import hmac
@@ -146,6 +146,10 @@ class CronView(APIView):
             from .tasks import verify_latest
 
             return Response({"ok": True, "verified": verify_latest()})
+        if job == "billing":
+            from apps.billing.services import run_cycle
+
+            return Response({"ok": True, "result": run_cycle()})
         from apps.payments.services import reconcile_pending
 
         return Response({"ok": True, "checked": len(reconcile_pending())})

@@ -23,6 +23,7 @@ const NotificationDetail = lazy(() => import('./ui/Notifications').then((m) => (
 const System = lazy(() => import('./platform/admin/System'))
 const WebsiteMessages = lazy(() => import('./ui/WebsiteMessages'))
 const PageBuilder = lazy(() => import('./ui/builder/Builder'))
+const Subscriptions = lazy(() => import('./platform/admin/Subscriptions'))
 const PlatformContent = lazy(() => import('./platform/admin/WebsiteContent'))
 
 const SITE_LINKS = [{ to: '/', label: 'Back to home' }, { to: '/features', label: 'See features' }, { to: '/contact', label: 'Contact us' }]
@@ -50,6 +51,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="restaurants" element={<Restaurants />} />
         <Route path="plans" element={<Plans />} />
+        <Route path="subscriptions" element={<Subscriptions />} />
         <Route path="reports" element={<PlatformReports />} />
         <Route path="audit" element={<AuditLog />} />
         <Route path="system" element={<System />} />

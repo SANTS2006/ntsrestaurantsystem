@@ -151,6 +151,9 @@ class PlatformRestaurantViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin
                 return Response({"success": False, "error": {"code": e.code, "message": e.message}}, status=e.status)
             audit("restaurant.registered", actor=request.user, restaurant=restaurant, obj=restaurant,
                   metadata={"slug": restaurant.slug}, request=request)
+            from apps.billing import notices as billing_notices, services as billing
+
+            billing_notices.registered(restaurant, billing.subscription_of(restaurant))  # the 14-day trial was started when the restaurant was created
         restaurant = self.get_queryset().get(pk=restaurant.pk)
         return Response({"success": True, "data": RestaurantAdminSerializer(restaurant, context={"request": request}).data}, status=201)
 

@@ -270,6 +270,16 @@ class WebhookView(APIView):
         except IntegrityError:
             return Response({"success": True, "data": {"duplicate": True}})  # replay: acknowledged, nothing re-processed
         payment = Payment.unscoped.filter(provider=provider_name, provider_ref=event.provider_ref).first()
+        if payment is None:  # perhaps a subscription payment (the platform's own revenue): confirmed by asking the provider, like any other
+            from apps.billing import services as billing
+            from apps.billing.models import SubscriptionPayment
+
+            sp = SubscriptionPayment.objects.filter(provider=provider_name, provider_ref=event.provider_ref).first()
+            if sp is not None:
+                billing.settle_payment(sp.pk, source="webhook")
+                record.processed = True
+                record.save(update_fields=["processed"])
+                return Response({"success": True, "data": {"processed": True}})
         if payment is not None:
             record.payment = payment
             services.settle_payment(payment.pk, source="webhook")

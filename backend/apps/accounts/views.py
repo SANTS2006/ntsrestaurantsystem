@@ -71,6 +71,10 @@ class LoginView(APIView):
             return err("email_not_verified", "Please verify your email address before signing in.", 403)
         if user.must_change_password and user.temp_password_expires_at and user.temp_password_expires_at < timezone.now():
             return Response(GENERIC_FAIL, status=401)  # expired bootstrap credential
+        from apps.billing import access
+
+        if access.login_blocked(request, user):  # staff and customers of a restaurant whose subscription is inactive
+            return err("subscription_inactive", access.INACTIVE_MESSAGE, 403)
 
         cache.delete(_fail_key(email))
         if mfa.challenge_required(user):  # password alone never yields a session for an account with a second factor (while the switch is on)
@@ -98,9 +102,22 @@ class MeView(APIView):
             "role": effective_role(request),  # derived server-side for display only
             "branch_ids": sorted(accessible_branch_ids(request)),
             "roles": held_roles(request),
+            "subscription": _subscription_hint(request),
             "must_change_password": u.must_change_password,
             "mfa": {"enabled": u.mfa_enabled, "required": mfa.required_for(u), "enforced": mfa.enforced(), "challenge": mfa.challenge_required(u), "switched_on": mfa.switched_on()},
         }})
+
+
+def _subscription_hint(request):
+    """Only what the screens need to show the right thing; the details are in the billing API."""
+    if getattr(request, "tenant", None) is None or request.user.is_platform_admin:
+        return None
+    from apps.billing import services as billing
+
+    state = billing.state_of(request.tenant)
+    sub = state["subscription"]
+    return {"operational": state["operational"], "status": sub.status if sub else None,
+            "reason": None if state["operational"] or sub is None else billing.block_reason(sub)}
 
 
 def held_roles(request):

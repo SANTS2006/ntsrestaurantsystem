@@ -207,6 +207,9 @@ def invite_staff(request, *, email, full_name, phone, role, branch_ids, extra_ro
         existing = Membership.objects.filter(user=user, restaurant=tenant).first() if user else None
         if existing and existing.role != Role.CUSTOMER:  # customers may be promoted; staff must be changed explicitly
             raise FlowError("already_member", "This person already has staff access to this restaurant.", 409)
+        from apps.billing import services as billing
+
+        billing.lock_and_check(tenant, "users")  # the plan's user limit: invitations are one way in, this is the one check
         fresh = user is None
         if fresh:
             user = User.objects.create_user(email, None, full_name=full_name, phone=phone)
