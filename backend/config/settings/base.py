@@ -234,6 +234,7 @@ MONIME_ACCESS_TOKEN = env("MONIME_ACCESS_TOKEN", "") or env("MONIME_API_KEY", ""
 MONIME_SPACE_ID = env("MONIME_SPACE_ID", "")
 MONIME_WEBHOOK_SECRET = env("MONIME_WEBHOOK_SECRET", "")
 # Contract taken from docs.monime.io (API version caph.2025-08-23). The webhook secret is the 32-100 character secret of the webhook you create in the Monime dashboard.
+PAYMENT_CREDENTIALS_KEY = env("PAYMENT_CREDENTIALS_KEY", "")  # Fernet key encrypting restaurants' Monime credentials at rest
 MONIME_BASE_URL = env("MONIME_BASE_URL", "https://api.monime.io/v1")
 MONIME_VERSION = env("MONIME_VERSION", "caph.2025-08-23")
 

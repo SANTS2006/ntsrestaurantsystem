@@ -64,9 +64,39 @@ class Event:
     provider_ref: str
 
 
+@dataclass
+class Creds:
+    """The credentials of one Monime account: the platform's (from the environment) or one restaurant's (decrypted just for this call)."""
+
+    token: str
+    space_id: str
+    webhook_secret: str = ""
+
+    def __repr__(self):  # never let a secret reach a log line or a traceback
+        return "Creds(…)"
+
+
+@dataclass
+class PayoutStatus:
+    status: str  # processing | completed | failed
+    failure_code: str = ""
+    failure_message: str = ""
+    fees: Decimal | None = None
+
+
 class BaseProvider:
     name = ""
     supports_refunds = True
+    supports_payouts = False
+
+    def balance(self, financial_account_id="") -> Decimal:
+        raise ProviderError("This provider has no balance lookup.")
+
+    def create_payout(self, *, reference, amount, currency, destination, source_account="") -> str:
+        raise ProviderError("This provider has no payouts.")
+
+    def fetch_payout(self, provider_ref) -> PayoutStatus:
+        raise ProviderError("This provider has no payouts.")
 
     def create_payment(self, *, reference, amount, currency, phone, return_url, cancel_url="") -> Created:
         raise NotImplementedError
@@ -93,6 +123,25 @@ class SimulatedProvider(BaseProvider):
     """Development/test only (refused in production settings). State lives in the cache."""
 
     name = "simulated"
+    supports_payouts = True
+    BALANCE_KEY = "sim-balance"
+
+    def balance(self, financial_account_id=""):
+        return Decimal(str(cache.get(self.BALANCE_KEY, "1000.00")))
+
+    def create_payout(self, *, reference, amount, currency, destination, source_account=""):
+        ref = f"SIMPYT-{uuid.uuid4().hex[:12]}"
+        cache.set(f"sim-payout:{ref}", {"status": "processing"}, 3600)
+        return ref
+
+    def set_payout(self, ref, status, code="", message=""):
+        cache.set(f"sim-payout:{ref}", {"status": status, "code": code, "message": message}, 3600)
+
+    def fetch_payout(self, provider_ref):
+        d = cache.get(f"sim-payout:{provider_ref}")
+        if d is None:
+            raise ProviderError("Unknown payout.")
+        return PayoutStatus(d["status"], d.get("code", ""), d.get("message", ""))
 
     @staticmethod
     def _key(ref):
@@ -150,23 +199,27 @@ class MonimeProvider(BaseProvider):
     RETRY_WAIT = 1.0  # seconds, multiplied by the attempt number
     CHECKOUT_TIMEOUT = 8  # seconds: the customer is waiting; past this we offer the dial code instead
     CHECKOUT_PAUSE = 300  # seconds the checkout service is skipped after it failed
-    CHECKOUT_DOWN_KEY = "monime-checkout-down"
     CODE_LIFETIME = "30m"
+    supports_payouts = True
+
+    def __init__(self, creds: Creds | None = None):
+        # no credentials given = the platform's own account (subscriptions); a restaurant passes its own
+        self.creds = creds or Creds(settings.MONIME_ACCESS_TOKEN, settings.MONIME_SPACE_ID, settings.MONIME_WEBHOOK_SECRET)
+        self.CHECKOUT_DOWN_KEY = "monime-checkout-down:" + hashlib.sha256(self.creds.space_id.encode()).hexdigest()[:12]
 
     def _cfg(self):
-        c = settings
-        if not (c.MONIME_ACCESS_TOKEN and c.MONIME_SPACE_ID):
-            raise ProviderError("Monime is not configured (MONIME_ACCESS_TOKEN / MONIME_SPACE_ID).")
-        return c
+        if not (self.creds.token and self.creds.space_id):
+            raise ProviderError("Monime is not configured for this account.")
+        return self.creds
 
     def _request(self, method, path, payload=None, idempotency_key="", timeout=20, attempts=None):
         attempts = attempts or self.ATTEMPTS
         c = self._cfg()
-        headers = {"Authorization": f"Bearer {c.MONIME_ACCESS_TOKEN}", "Monime-Space-Id": c.MONIME_SPACE_ID, "Monime-Version": c.MONIME_VERSION,
+        headers = {"Authorization": f"Bearer {c.token}", "Monime-Space-Id": c.space_id, "Monime-Version": settings.MONIME_VERSION,
                    "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "RestaurantPlatform/1.0"}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key[:100]
-        req = urllib.request.Request(c.MONIME_BASE_URL.rstrip("/") + path, method=method, headers=headers,
+        req = urllib.request.Request(settings.MONIME_BASE_URL.rstrip("/") + path, method=method, headers=headers,
                                      data=json.dumps(payload).encode() if payload is not None else None)
         # A gateway error (Monime briefly unavailable) is retried: reads are harmless and creating carries an Idempotency-Key,
         # so a retry can never make a second payment.
@@ -182,9 +235,58 @@ class MonimeProvider(BaseProvider):
                 raise ProviderError(f"Monime HTTP {exc.code}{_monime_reason(exc)}") from exc
             except (urllib.error.URLError, TimeoutError, ValueError) as exc:
                 raise ProviderError("Monime unreachable or returned invalid data") from exc
-        if not isinstance(body, dict) or body.get("success") is not True or not isinstance(body.get("result"), dict):
+        if not isinstance(body, dict) or body.get("success") is not True or not isinstance(body.get("result"), (dict, list)):
             raise ProviderError("Monime returned an unexpected response.")
         return body["result"]
+
+    # ---- balance and payouts (docs: Financial Account, Payout; caph.2025-08-23) -------------------------------------
+    def balance(self, financial_account_id=""):
+        """Available balance in leones. A given account id is read directly; otherwise the space's account list is read and the SLE
+        account named "Main account" (the docs name it so but do not flag it) is used, or the only SLE account if there is just one."""
+        if financial_account_id:
+            acc = self._request("GET", f"/financial-accounts/{financial_account_id}?withBalance=true", attempts=2)
+        else:
+            rows = [a for a in self._request("GET", "/financial-accounts?withBalance=true&limit=50", attempts=2) if str(a.get("currency", "")).upper() == "SLE"]
+            acc = next((a for a in rows if str(a.get("name", "")).lower() == "main account"), rows[0] if len(rows) == 1 else None)
+            if acc is None:
+                raise ProviderError("Could not tell which Monime account to withdraw from. Enter its account id in the payment settings.")
+        try:
+            av = acc["balance"]["available"]
+            if str(av["currency"]).upper() != "SLE":
+                raise ProviderError("The Monime account is not in leones.")
+            return (Decimal(int(av["value"])) / 100).quantize(Decimal("0.01"))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderError("Monime returned no usable balance.") from exc
+
+    def create_payout(self, *, reference, amount, currency, destination, source_account=""):
+        """Returns the payout id. ``destination`` is passed through exactly as documented (bank: type, providerId, accountNumber)."""
+        if currency.upper() != "SLE":
+            raise ProviderError("Withdrawals are made in SLE only.")
+        value = int((Decimal(amount) * 100).to_integral_value())
+        if value <= 0:
+            raise ProviderError("Invalid amount.")
+        body = {"amount": {"currency": "SLE", "value": value}, "destination": destination, "metadata": {"reference": reference[:100]}}
+        if source_account:
+            body["source"] = {"financialAccountId": source_account}
+        result = self._request("POST", "/payouts", body, idempotency_key=reference)
+        ref = str(result.get("id") or "")
+        if not ref.startswith("pyt-"):
+            raise ProviderError("Monime response had no payout id.")
+        return ref
+
+    def fetch_payout(self, provider_ref):
+        r = self._request("GET", f"/payouts/{provider_ref}")
+        raw = str(r.get("status", "")).lower()
+        if raw not in ("pending", "processing", "completed", "failed"):
+            raise ProviderError("Monime returned an unknown payout status.")
+        detail = r.get("failureDetail") or {}
+        fees = None
+        try:
+            if r.get("fees"):
+                fees = (sum(Decimal(int(f["amount"]["value"])) for f in r["fees"]) / 100).quantize(Decimal("0.01"))
+        except (KeyError, TypeError, ValueError):
+            fees = None  # the documented fee shape is not fully specified: unknown fees are left blank, never guessed
+        return PayoutStatus("processing" if raw == "pending" else raw, str(detail.get("code", ""))[:60], str(detail.get("message", ""))[:300], fees)
 
     def create_payment(self, *, reference, amount, currency, phone, return_url, cancel_url=""):
         cur = currency.upper()
@@ -257,7 +359,7 @@ class MonimeProvider(BaseProvider):
 
     def verify_webhook(self, headers, raw_body):
         """monime-signature: t=<unix>,v1=<base64(HMAC-SHA256(secret, "<t>_<raw body>"))>; rejects stale or future timestamps."""
-        secret = settings.MONIME_WEBHOOK_SECRET
+        secret = self.creds.webhook_secret
         header = headers.get("monime-signature", "")
         if not secret or not header:
             return False  # never accept unsigned webhooks
@@ -284,19 +386,41 @@ class MonimeProvider(BaseProvider):
 REGISTRY = {"simulated": SimulatedProvider, "monime": MonimeProvider}
 
 
-def get_provider(name=None) -> BaseProvider:
+def account_creds(restaurant) -> Creds | None:
+    """The restaurant's own Monime credentials, decrypted for one call, or None when it has not set up (or switched off) its account."""
+    from .models import PaymentAccount
+    from .vault import unseal
+
+    acc = PaymentAccount.objects.filter(restaurant=restaurant, is_active=True).first()
+    if acc is None:
+        return None
+    creds = Creds(unseal(acc.access_token_enc), acc.space_id, unseal(acc.webhook_secret_enc))
+    return creds if creds.token and creds.space_id else None
+
+
+def get_provider(name=None, restaurant=None) -> BaseProvider:
+    """With a restaurant, Monime means THAT restaurant's own account: there is no fallback to the platform's account, so a restaurant's
+    customers' money can never land in the platform's wallet. Without one it is the platform's account (subscriptions)."""
     name = name or settings.PAYMENT_PROVIDER
     if name == "simulated" and not (settings.DEBUG or settings.TESTING_PAYMENTS):
         raise ProviderError("The simulated provider is disabled outside development.")
     cls = REGISTRY.get(name)
     if cls is None:
         raise ProviderError(f"Unknown payment provider: {name}")
+    if name == "monime" and restaurant is not None:
+        creds = account_creds(restaurant)
+        if creds is None:
+            raise ProviderError("This restaurant has not connected its own Monime account.")
+        return cls(creds)
     return cls()
 
 
-def online_payments_available() -> bool:
+def online_payments_available(restaurant=None) -> bool:
     try:
-        p = get_provider()
-        return p.name != "monime" or bool(settings.MONIME_ACCESS_TOKEN and settings.MONIME_SPACE_ID and settings.MONIME_WEBHOOK_SECRET)
+        p = get_provider(restaurant=restaurant)
+        if p.name != "monime":
+            return True
+        c = p.creds
+        return bool(c.token and c.space_id and c.webhook_secret)
     except ProviderError:
         return False

@@ -107,7 +107,7 @@ class PublicSiteView(PublicView):
             "hero_title": st.hero_title or t.name, "hero_subtitle": st.hero_subtitle or t.description,
             "about_text": st.about_text or t.description, "delivery_info": st.delivery_info, "faqs": st.faqs,
             "currency": st.currency, "delivery_enabled": st.delivery_enabled, "pickup_enabled": st.pickup_enabled,
-            "online_payments": st.online_payments_enabled and online_payments_available(),
+            "online_payments": st.online_payments_enabled and online_payments_available(request.tenant),
             "hero_image": _abs(request, st.hero_image),
             "seo_title": plain(st.seo_title or t.name), "seo_description": plain(st.seo_description or t.description)[:160],
             "branches": [{"id": b.pk, "name": b.name, "address": b.address, "location": b.location, "phone": b.phone, "email": b.email,

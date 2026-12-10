@@ -43,7 +43,7 @@ export default function ManageLayout() {
       ...(manage ? [{ to: '/manage/payroll', label: 'Payroll', icon: Wallet }] : []),
       ...(can(role, 'mypay.view') ? [{ to: '/manage/my-pay', label: 'My pay', icon: Wallet }] : []),
       { to: '/manage/notifications', label: 'Notifications', icon: Bell, count: unread || undefined },
-      ...(admin ? [{ to: '/manage/billing', label: 'Billing and plan', icon: CreditCard }] : []),
+      ...(admin ? [{ to: '/manage/payments', label: 'Payments and withdrawals', icon: Banknote }, { to: '/manage/billing', label: 'Billing and plan', icon: CreditCard }] : []),
       { to: '/manage/security', label: 'Security', icon: ShieldCheck },
     ] },
     { label: 'Website', items: manage ? [

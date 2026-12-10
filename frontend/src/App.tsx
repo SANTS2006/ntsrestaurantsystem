@@ -16,6 +16,7 @@ const AuditLog = lazy(() => import('./platform/admin/Misc').then((m) => ({ defau
 const PlatformReports = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.PlatformReports })))
 const PlatformSettings = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.PlatformSettings })))
 const Plans = lazy(() => import('./platform/admin/PlanManager'))
+const PlatformWithdrawals = lazy(() => import('./platform/admin/PlatformWithdrawals'))
 const Restaurants = lazy(() => import('./platform/admin/Restaurants'))
 const Security = lazy(() => import('./ui/Mfa').then((m) => ({ default: m.MfaSettings })))
 const Profile = lazy(() => import('./ui/Profile').then((m) => ({ default: m.ProfileSettings })))
@@ -53,6 +54,7 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="restaurants" element={<Restaurants />} />
         <Route path="plans" element={<Plans />} />
+        <Route path="withdrawals" element={<PlatformWithdrawals />} />
         <Route path="subscriptions" element={<Subscriptions />} />
         <Route path="reports" element={<PlatformReports />} />
         <Route path="audit" element={<AuditLog />} />

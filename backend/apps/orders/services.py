@@ -109,7 +109,7 @@ def create_order(request, data, *, customer=None, source="online", cashier=None,
     if data["payment_method"] == PaymentMethod.MOBILE_MONEY:
         from apps.payments.providers import online_payments_available
 
-        if not (restaurant.get_settings().online_payments_enabled and online_payments_available()):
+        if not (restaurant.get_settings().online_payments_enabled and online_payments_available(restaurant)):
             raise serializers.ValidationError({"payment_method": "Online payment is not available. Choose cash on pickup or delivery."})
     branch = _resolve_branch(restaurant, data.get("branch_id"))
     address = {}

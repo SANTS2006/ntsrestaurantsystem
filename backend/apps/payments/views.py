@@ -23,7 +23,7 @@ from apps.orders.models import Order
 
 from . import services
 from .receipt_pdf import render_pdf
-from .models import Payment, PaymentEvent, Receipt
+from .models import Payment, PaymentAccount, PaymentEvent, Receipt
 from .providers import IgnoredEvent, ProviderError, get_provider
 
 
@@ -247,30 +247,52 @@ class WebhookView(APIView):
     permission_classes = [AllowAny]
     authentication_classes: list = []
 
-    def post(self, request, provider_name):
+    def post(self, request, provider_name, token=None):
+        # /webhooks/monime/<token>/ belongs to one restaurant's own Monime account; /webhooks/<provider>/ is the platform's.
+        account = None
         try:
-            provider = get_provider(provider_name)
+            if token:
+                account = PaymentAccount.objects.select_related("restaurant").filter(webhook_token=token, is_active=True).first()
+                if account is None or provider_name != "monime":
+                    raise NotFound()
+                from .providers import MonimeProvider, account_creds
+
+                creds = account_creds(account.restaurant)
+                if creds is None:
+                    raise NotFound()
+                provider = MonimeProvider(creds)
+            else:
+                provider = get_provider(provider_name)
         except ProviderError:
             raise NotFound()
         raw = request.body
         if not provider.verify_webhook(request.headers, raw):
-            audit("payment.webhook_rejected", metadata={"provider": provider_name}, request=request)
+            audit("payment.webhook_rejected", metadata={"provider": provider_name, "own_account": bool(account)}, request=request)
             return Response({"success": False, "error": {"code": "invalid_signature", "message": "Invalid signature."}}, status=401)
+        restaurant = account.restaurant if account else None
         try:
             body = json.loads(raw)
+            if provider_name == "monime" and str((body.get("event") or {}).get("name", "")).startswith("payout."):
+                return self._payout(body, restaurant, account)
             event = provider.parse_event(body)
         except IgnoredEvent:
             return Response({"success": True, "data": {"ignored": True}})  # a valid, signed event we do not act on
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             return Response({"success": False, "error": {"code": "bad_event", "message": "Unrecognised event."}}, status=400)
+        event_id = f"{account.pk}:{event.event_id}" if account else event.event_id
         try:
             with transaction.atomic():
-                record = PaymentEvent.objects.create(provider=provider_name, event_id=event.event_id, event_type=event.event_type,
+                record = PaymentEvent.objects.create(provider=provider_name, event_id=event_id, event_type=event.event_type,
                                                      provider_ref=event.provider_ref, payload=body)
         except IntegrityError:
             return Response({"success": True, "data": {"duplicate": True}})  # replay: acknowledged, nothing re-processed
-        payment = Payment.unscoped.filter(provider=provider_name, provider_ref=event.provider_ref).first()
-        if payment is None:  # perhaps a subscription payment (the platform's own revenue): confirmed by asking the provider, like any other
+        payments = Payment.unscoped.filter(provider=provider_name, provider_ref=event.provider_ref)
+        if account:
+            payments = payments.filter(restaurant=account.restaurant)  # an account can only ever settle its own restaurant's payments
+        elif provider_name == "monime":
+            payments = payments.none()  # the platform's Monime account only collects subscriptions
+        payment = payments.first()
+        if payment is None and not account:  # perhaps a subscription payment (the platform's own revenue): confirmed by asking the provider, like any other
             from apps.billing import services as billing
             from apps.billing.models import SubscriptionPayment
 
@@ -286,6 +308,22 @@ class WebhookView(APIView):
         record.processed = payment is not None
         record.save(update_fields=["payment", "processed"])
         return Response({"success": True, "data": {"processed": record.processed}})
+
+    @staticmethod
+    def _payout(body, restaurant, account):
+        from . import withdrawals
+
+        ev, obj = body.get("event") or {}, body.get("object") or {}
+        if not ev.get("id") or not obj.get("id"):
+            raise ValueError("unrecognised event")
+        event_id = f"{account.pk if account else 'platform'}:{ev['id']}"
+        try:
+            with transaction.atomic():
+                PaymentEvent.objects.create(provider="monime", event_id=event_id, event_type=str(ev.get("name", ""))[:60], provider_ref=str(obj["id"]), payload=body, processed=True)
+        except IntegrityError:
+            return Response({"success": True, "data": {"duplicate": True}})
+        done = withdrawals.on_payout_event(str(obj["id"]), restaurant)
+        return Response({"success": True, "data": {"processed": done is not None}})
 
 
 # ---- development simulator (never reachable in production) ---------------------------------------

@@ -101,7 +101,7 @@ def settle_payment(payment_id, *, source="reconcile"):
     if payment.status != Payment.Status.PENDING or payment.provider == "cash":
         return payment
     try:
-        remote = get_provider(payment.provider).fetch_status(payment.provider_ref)
+        remote = get_provider(payment.provider, payment.restaurant).fetch_status(payment.provider_ref)
     except ProviderError as exc:
         log.warning("status check failed for %s: %s", payment.reference, exc)
         return payment  # stays pending; reconciliation retries
@@ -148,13 +148,13 @@ def start_provider_payment(request, order, phone):
     if pending:
         return pending
     payment = Payment(restaurant=order.restaurant, branch=order.branch, order=order, reference=_ref("PAY"),
-                      provider=get_provider().name, method=Payment.Method.MOBILE_MONEY, amount=order.total - order.amount_paid,
+                      provider=get_provider(restaurant=order.restaurant).name, method=Payment.Method.MOBILE_MONEY, amount=order.total - order.amount_paid,
                       currency=order.currency, payer_phone=phone, recorded_by=None)
     payment.save()
     try:
         # a signed-in customer lands on the success page of their order; paying again after cancelling starts from the order itself
         base = order.restaurant.public_url
-        created = get_provider(payment.provider).create_payment(
+        created = get_provider(payment.provider, order.restaurant).create_payment(
             reference=payment.reference, amount=payment.amount, currency=payment.currency, phone=phone,
             cancel_url=f"{base}/account/orders/{order.pk}" if order.customer_id else f"{base}/payment-complete",
             return_url=f"{base}/payment-complete?order={order.pk}" if order.customer_id else f"{base}/payment-complete")
@@ -183,7 +183,7 @@ def start_staff_mobile_money(request, order_id, phone, branch_ids):
             raise serializers.ValidationError({"order_id": "This order cannot take payment."})
         from apps.payments.providers import online_payments_available
 
-        if not (order.restaurant.get_settings().online_payments_enabled and online_payments_available()):
+        if not (order.restaurant.get_settings().online_payments_enabled and online_payments_available(order.restaurant)):
             raise serializers.ValidationError({"detail": "Mobile money is not available for this restaurant."})
         return start_provider_payment(request, order, phone)
 
@@ -241,7 +241,7 @@ def refund_payment(request, payment_id, amount, reason, branch_ids, role, manual
         refund.shift = payment.shift  # cash goes back out of the till that took it (only while that shift is open)
     if payment.provider == "cash":
         refund.status = Refund.Status.SUCCEEDED  # cash handed back across the counter
-    elif not get_provider(payment.provider).supports_refunds:
+    elif not get_provider(payment.provider, payment.restaurant).supports_refunds:
         # The provider has no refund API: the money is returned in its dashboard, and the reference is recorded here (audited).
         if len(manual_reference.strip()) < 3:
             raise serializers.ValidationError({"manual_reference": "This provider has no refund API. Refund the customer in the provider dashboard, then enter that refund reference here to record it."})
@@ -249,7 +249,7 @@ def refund_payment(request, payment_id, amount, reason, branch_ids, role, manual
         refund.status = Refund.Status.SUCCEEDED
     else:
         try:
-            refund.provider_ref = get_provider(payment.provider).refund(
+            refund.provider_ref = get_provider(payment.provider, payment.restaurant).refund(
                 provider_ref=payment.provider_ref, reference=refund.reference, amount=amount, currency=payment.currency)
             refund.status = Refund.Status.SUCCEEDED
         except ProviderError as exc:

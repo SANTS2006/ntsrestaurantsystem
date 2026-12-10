@@ -111,3 +111,64 @@ class Receipt(BranchOwnedModel):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Receipts cannot be deleted.")
+
+
+class PaymentAccount(models.Model):
+    """A restaurant's own Monime account. Its customers' payments go to this account, never to the platform's. Secrets are stored encrypted."""
+
+    restaurant = models.OneToOneField("tenants.Restaurant", on_delete=models.CASCADE, related_name="payment_account")
+    provider = models.CharField(max_length=20, default="monime")
+    space_id = models.CharField(max_length=100)
+    access_token_enc = models.TextField()
+    webhook_secret_enc = models.TextField(blank=True)
+    webhook_token = models.CharField(max_length=60, unique=True)  # random part of this restaurant's own webhook address
+    financial_account_id = models.CharField(max_length=60, blank=True)  # account payouts are taken from; empty = the space's main account
+    is_active = models.BooleanField(default=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=200, blank=True)
+    rotated_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.provider} account of {self.restaurant_id}"
+
+
+class Withdrawal(models.Model):
+    """Money moved out of a Monime account by a payout. ``restaurant`` empty = the platform's own account.
+
+    Nothing here is ever marked completed on our say-so: only the provider's own answer (webhook, then confirmed by fetching the payout, or
+    a status check) can complete or fail it. Rows are never deleted (financial records)."""
+
+    class Status(models.TextChoices):
+        REQUESTED = "requested", "Requested"  # saved, not yet accepted by the provider
+        PROCESSING = "processing", "Processing"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    restaurant = models.ForeignKey("tenants.Restaurant", null=True, blank=True, on_delete=models.PROTECT, related_name="withdrawals")
+    reference = models.CharField(max_length=40, unique=True)  # also the Idempotency-Key: a retry can never pay twice
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3, default="SLE")
+    destination_type = models.CharField(max_length=10, default="bank")
+    provider_id = models.CharField(max_length=30)
+    account_enc = models.TextField()  # destination account number, encrypted
+    account_hint = models.CharField(max_length=12)
+    account_name = models.CharField(max_length=120, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.REQUESTED, db_index=True)
+    provider_ref = models.CharField(max_length=100, blank=True, db_index=True)
+    failure_code = models.CharField(max_length=60, blank=True)
+    failure_message = models.CharField(max_length=300, blank=True)
+    fees = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+        indexes = [models.Index(fields=["restaurant", "status"])]
+
+    def __str__(self):
+        return self.reference

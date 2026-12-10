@@ -115,10 +115,20 @@ def test_monime_events(monime):
         p.parse_event({"event": {"name": "checkout_session.completed"}, "object": {}})
 
 
+def own_account(restaurant, settings, token="tok-alpha-own"):
+    """The restaurant collects into its OWN Monime account (the platform's account never takes restaurant payments)."""
+    from apps.payments.models import PaymentAccount
+    from apps.payments.vault import seal
+
+    return PaymentAccount.objects.create(restaurant=restaurant, space_id=settings.MONIME_SPACE_ID, access_token_enc=seal(settings.MONIME_ACCESS_TOKEN),
+                                         webhook_secret_enc=seal(settings.MONIME_WEBHOOK_SECRET), webhook_token=token)
+
+
 def test_monime_webhook_end_to_end_settles_only_through_the_status_endpoint(world, shop, clean, monime, settings):  # noqa: F811
     settings.PAYMENT_PROVIDER = "monime"
     from apps.tenants.models import RestaurantSettings
     RestaurantSettings.objects.filter(restaurant=world["a"]).update(online_payments_enabled=True)
+    acct = own_account(world["a"], settings)
     c = client_for(world["cust_a"], "alpha")
     order = c.post("/api/v1/orders/checkout/", {"items": [{"product_id": shop["rice"].pk, "quantity": 1}], "fulfilment": "pickup", "payment_method": "mobile_money", "contact_phone": "+23276123456", "branch_id": world["a1"].pk}, format="json", HTTP_IDEMPOTENCY_KEY="m1").json()["data"]
     order = order.get("order", order)
@@ -128,13 +138,15 @@ def test_monime_webhook_end_to_end_settles_only_through_the_status_endpoint(worl
     assert pay.provider == "monime" and pay.provider_ref == "chk-123"
     # the fake status endpoint reports SLE 73.93 completed; the order total differs, so the payment must NOT be accepted as paid
     body = json.dumps({"event": {"id": "wke-77", "name": "checkout_session.completed", "timestamp": str(int(time.time()))}, "object": {"id": "chk-123", "type": "checkout_session"}, "data": {"status": "completed"}}).encode()
-    hook = APIClient(HTTP_HOST=host("alpha")).post("/api/v1/payments/webhooks/monime/", body, content_type="application/json", HTTP_MONIME_SIGNATURE=sign(settings.MONIME_WEBHOOK_SECRET, body))
+    platform_hook = APIClient(HTTP_HOST=host("alpha")).post("/api/v1/payments/webhooks/monime/", body, content_type="application/json", HTTP_MONIME_SIGNATURE=sign(settings.MONIME_WEBHOOK_SECRET, body))
+    assert platform_hook.status_code == 200 and platform_hook.json()["data"].get("processed") is False  # the platform's account never settles a restaurant's payment
+    hook = APIClient(HTTP_HOST=host("alpha")).post(f"/api/v1/payments/webhooks/monime/{acct.webhook_token}/", body, content_type="application/json", HTTP_MONIME_SIGNATURE=sign(settings.MONIME_WEBHOOK_SECRET, body))
     assert hook.status_code == 200
     pay.refresh_from_db()
     assert PaymentEvent.objects.filter(event_id="wke-77").exists()
     assert pay.status != "succeeded" or pay.amount == Decimal("73.93")  # amounts must match what the order asked for
     ignored = json.dumps({"event": {"id": "wke-78", "name": "payment.created"}, "object": {"id": "pay-1"}}).encode()
-    r = APIClient(HTTP_HOST=host("alpha")).post("/api/v1/payments/webhooks/monime/", ignored, content_type="application/json", HTTP_MONIME_SIGNATURE=sign(settings.MONIME_WEBHOOK_SECRET, ignored))
+    r = APIClient(HTTP_HOST=host("alpha")).post(f"/api/v1/payments/webhooks/monime/{acct.webhook_token}/", ignored, content_type="application/json", HTTP_MONIME_SIGNATURE=sign(settings.MONIME_WEBHOOK_SECRET, ignored))
     assert r.status_code == 200 and r.json()["data"].get("ignored") is True  # acknowledged so Monime does not keep retrying
 
 
@@ -144,6 +156,7 @@ def test_refunds_of_provider_payments_without_a_refund_api_need_the_dashboard_re
     from apps.payments.services import refund_payment
     from .test_phase8_management import mk_order
 
+    own_account(world["a"], settings)
     o, p = mk_order(world, world["a1"], "40.00", paid="40.00", method="mobile_money")
     Payment.unscoped.filter(pk=p.pk).update(provider="monime", provider_ref="chk-123")
     ctx = type("R", (), {"tenant": world["a"], "user": world["mgr_a1"], "META": {}, "headers": {}})()

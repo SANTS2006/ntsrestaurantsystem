@@ -152,4 +152,6 @@ class CronView(APIView):
             return Response({"ok": True, "result": run_cycle()})
         from apps.payments.services import reconcile_pending
 
-        return Response({"ok": True, "checked": len(reconcile_pending())})
+        from apps.payments import withdrawals
+
+        return Response({"ok": True, "checked": len(reconcile_pending()), "withdrawals": withdrawals.reconcile()})
