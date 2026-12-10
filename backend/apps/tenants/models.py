@@ -54,6 +54,7 @@ class SubscriptionPlan(TimeStampedModel):
     annual_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)  # price of a year, for monthly plans that also sell yearly
     trial_days = models.PositiveSmallIntegerField(default=14)  # 0 = no free trial
     entitlements = models.JSONField(default=dict, blank=True)  # {feature code: true}; empty = every feature
+    archived_at = models.DateTimeField(null=True, blank=True)  # retired: hidden from normal lists, kept for history; existing subscribers continue
     is_active = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
     sort_order = models.PositiveIntegerField(default=0)
@@ -69,6 +70,7 @@ class Restaurant(TimeStampedModel):
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
         SUSPENDED = "suspended", "Suspended"
+        DELETED = "deleted", "Deleted"  # soft delete: nothing is removed, every way in is closed, the platform can restore it
 
     name = models.CharField(max_length=150)
     slug = models.SlugField(max_length=50, unique=True, validators=[validate_slug])
@@ -83,6 +85,9 @@ class Restaurant(TimeStampedModel):
     address = models.CharField(max_length=255, blank=True)
     city = models.CharField(max_length=100, blank=True)
     country = models.CharField(max_length=100, blank=True)
+    status_reason = models.CharField(max_length=300, blank=True)  # why the platform suspended or deleted it (never shown to visitors)
+    status_changed_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     latitude = _coordinate(90)  # optional exact map pin; without it the map searches for the written address
     longitude = _coordinate(180)
 
@@ -196,3 +201,25 @@ class PlatformSettings(models.Model):
     @classmethod
     def load(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+
+class CompanyStatusHistory(models.Model):
+    """Every suspension, activation, deletion and restoration of a restaurant, with who did it and why. Append-only."""
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="status_history")
+    from_status = models.CharField(max_length=12)
+    to_status = models.CharField(max_length=12)
+    reason = models.CharField(max_length=300, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise PermissionError("Company status history is append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Company status history cannot be deleted.")

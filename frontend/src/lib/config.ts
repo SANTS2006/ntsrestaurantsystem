@@ -16,6 +16,9 @@ const PLATFORM_HOSTS: string[] = (meta('platform-hosts') || (import.meta.env.VIT
 
 export const GOOGLE_CLIENT_ID: string | undefined = meta('google-client-id') || (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || undefined
 
+/** Set by the server in the page itself when the platform has suspended or removed this restaurant. */
+export const TENANT_STATUS: 'suspended' | 'deleted' | null = ((v) => (v === 'suspended' || v === 'deleted' ? v : null))(meta('tenant-status'))
+
 export function isPlatformHost(hostname: string = window.location.hostname): boolean {
   return PLATFORM_HOSTS.includes(hostname.toLowerCase())
 }

@@ -51,6 +51,8 @@ def authenticate_ws(token, tenant):
         return None
     if t.get("tv") != user.token_version:  # revoked (password change, deactivation...)
         return None
+    if tenant.status != "active":
+        return None  # suspended or deleted by the platform
     if user.is_platform_admin:
         role = Role.PLATFORM_ADMIN
         m = None
@@ -59,6 +61,10 @@ def authenticate_ws(token, tenant):
         if m is None:
             return None
         role = m.acting_role
+        from apps.billing import services as billing
+
+        if Role.RESTAURANT_ADMIN not in m.roles and not billing.state_of(tenant)["operational"]:
+            return None  # the subscription is inactive: only the administrator may stay connected
     if role not in ALLOWED_ROLES:
         return None
     if role in (Role.PLATFORM_ADMIN, Role.RESTAURANT_ADMIN):

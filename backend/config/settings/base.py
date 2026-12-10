@@ -201,6 +201,7 @@ BREVO_SENDER_NAME = env("BREVO_SENDER_NAME", "NTS Restaurant Platform")
 EMAIL_ENQUEUE_ON_COMMIT = True
 BILLING_GRACE_DAYS = int(env("BILLING_GRACE_DAYS", "0"))  # days after the period ends before access stops
 BILLING_INVOICE_DAYS_BEFORE = int(env("BILLING_INVOICE_DAYS_BEFORE", "7"))
+BILLING_PRICE_NOTICE_DAYS = int(env("BILLING_PRICE_NOTICE_DAYS", "14"))  # notice owed to existing subscribers before a price change reaches them
 TRIAL_DAYS = int(env("TRIAL_DAYS", "14"))  # for a restaurant registered without a plan
 EMAIL_IN_BACKGROUND = False  # prod.py turns this on when there is no queue server
 CELERY_TASK_ALWAYS_EAGER = not REDIS_URL  # no broker locally -> run tasks inline

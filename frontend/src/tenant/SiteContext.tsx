@@ -4,6 +4,7 @@ import { API_URL } from '../lib/config'
 import { ErrorState, PageLoader, useAsync } from '../ui/kit'
 import { setBrand } from '../ui/Loaders'
 import { NotFound } from '../ui/NotFound'
+import Unavailable from '../ui/Unavailable'
 
 export type Variation = { id: number; kind: string; name: string; price_delta: string; is_default: boolean }
 export type Addon = { id: number; name: string; price: string; max_quantity: number }
@@ -38,7 +39,7 @@ export function formatMoney(value: string | number, currency = 'SLE'): string {
 
 /** Loads the restaurant's public data once and applies its brand colours to the whole page. */
 export function SiteProvider({ children }: { children: ReactNode }) {
-  const { data, loading, error, status, reload } = useAsync(() => api<Site>('/catalog/public/site/', { auth: false }), [])
+  const { data, loading, error, status, code, reload } = useAsync(() => api<Site>('/catalog/public/site/', { auth: false }), [])
   useEffect(() => {
     if (!data) return
     const r = document.documentElement.style
@@ -50,6 +51,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
   }, [data])
   const value = useMemo(() => (data ? { site: data, money: (v: string | number) => formatMoney(v, data.currency) } : null), [data])
   if (loading) return <PageLoader />
+  if (code === 'restaurant_suspended' || code === 'restaurant_deleted') return <Unavailable kind={code === 'restaurant_deleted' ? 'deleted' : 'suspended'} />
   if (!value && status === 404) {
     return <NotFound full brand="NTS Restaurant Platform" logo="/logo-64.png" title="We could not find this page"
       text="There is no page or restaurant at this address. Check the spelling, or go to the main website." links={[{ href: '/', label: 'Go to the main website' }, { href: '/contact', label: 'Contact us' }]} />

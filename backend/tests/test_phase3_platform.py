@@ -143,7 +143,7 @@ def test_list_search_filter_and_counts(world):
     alpha = next(x for x in r.data["results"] if x["slug"] == "alpha")
     assert (alpha["branches_count"], alpha["staff_count"], alpha["customers_count"]) == (2, 7, 2)
     assert [x["slug"] for x in c.get(R, {"q": "brav"}).data["results"]] == ["bravo"]
-    c.post(f"{R}{world['b'].pk}/suspend/", {}, format="json")
+    c.post(f"{R}{world['b'].pk}/suspend/", {"reason": "test"}, format="json")
     assert [x["slug"] for x in c.get(R, {"status": "suspended"}).data["results"]] == ["bravo"]
 
 
@@ -186,7 +186,7 @@ def test_plans_public_lists_only_active_and_admin_manages(world):
     pub = APIClient(HTTP_HOST=host()).get("/api/v1/platform/public/plans/").data["data"]
     assert [p["slug"] for p in pub] == ["starter"]
     assert c.post("/api/v1/platform/plans/", {"name": "Bad", "slug": "bad", "price": "1", "features": "nope"}, format="json").status_code == 400
-    assert c.delete(f"/api/v1/platform/plans/{r.data['id']}/").status_code == 405
+    assert c.delete(f"/api/v1/platform/plans/{r.data['id']}/").status_code == 403  # deleting needs the plan code typed as confirmation
     assert c.patch(f"/api/v1/platform/plans/{r.data['id']}/", {"is_active": False}, format="json").status_code == 200
     assert APIClient(HTTP_HOST=host()).get("/api/v1/platform/public/plans/").data["data"] == []
 
@@ -199,7 +199,7 @@ def test_dashboard_counts_are_real(world):
 
 def test_audit_log_listing_and_filters(world):
     c = plat(world)
-    c.post(f"{R}{world['a'].pk}/suspend/", {}, format="json")
-    c.post(f"{R}{world['b'].pk}/suspend/", {}, format="json")
+    c.post(f"{R}{world['a'].pk}/suspend/", {"reason": "test"}, format="json")
+    c.post(f"{R}{world['b'].pk}/suspend/", {"reason": "test"}, format="json")
     r = c.get("/api/v1/platform/audit-logs/", {"action": "restaurant.suspended", "restaurant": world["b"].pk})
     assert r.data["count"] == 1 and r.data["results"][0]["actor_email"] == "root@x.com"

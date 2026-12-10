@@ -39,6 +39,11 @@ def runtime_meta() -> str:
 
 def render_page(request, html: str, path: str) -> str:
     """index.html with the runtime settings and this page's own title and search / social metadata."""
+    unavailable = getattr(request, "tenant_unavailable", None)
+    if unavailable:  # a suspended or deleted restaurant: nothing about it, just the marker the website reads to show its notice page
+        html = _DEFAULT_META.sub("", html)
+        html = _TITLE.sub("<title>Unavailable</title>", html, count=1)
+        return html.replace(PLACEHOLDER, f'{runtime_meta()}\n    <meta name="tenant-status" content="{unavailable}" />\n    {seo_meta.head_tags(None)}')
     try:
         meta = seo_meta.page_meta(request, path)
     except Exception:  # noqa: BLE001 - metadata must never take the website down
@@ -60,6 +65,7 @@ def spa(request, path=""):
     html = _index_html()
     if html is None:
         return JsonResponse({"success": False, "error": {"code": "frontend_not_built", "message": "The website files are not installed on this server."}}, status=404)
-    resp = HttpResponse(render_page(request, html, path), content_type="text/html; charset=utf-8")
-    resp["Cache-Control"] = "no-cache"  # always revalidate: a new deploy changes the hashed asset names inside it
+    kind = getattr(request, "tenant_unavailable", None)
+    resp = HttpResponse(render_page(request, html, path), content_type="text/html; charset=utf-8", status={"suspended": 503, "deleted": 410}.get(kind, 200))
+    resp["Cache-Control"] = "no-store" if kind else "no-cache"  # always revalidate: a new deploy changes the hashed asset names inside it
     return resp

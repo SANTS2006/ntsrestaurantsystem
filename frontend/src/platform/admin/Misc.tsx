@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, api, type Page } from '../../lib/api'
 import { Empty, ErrorState, Field, Skeleton, Spinner, useAsync, useDocumentTitle, useToast } from '../../ui/kit'
-import type { Plan } from '../site/Pages'
 
 type Settings = { platform_name: string; whatsapp_number: string; support_email: string }
 
@@ -39,78 +38,6 @@ export function PlatformSettings() {
           <button className="btn" disabled={busy}>{busy ? <Spinner /> : 'Save settings'}</button>
         </form>
       )}
-    </>
-  )
-}
-
-export function Plans() {
-  useDocumentTitle('Subscription plans')
-  const toast = useToast()
-  const list = useAsync(() => api<Page<Plan & { is_active: boolean }>>('/platform/plans/'), [])
-  const blank = { name: '', slug: '', price: '', annual_price: '', description: '', features: '', max_branches: '', max_users: '', trial_days: '14' }
-  const [f, setF] = useState(blank)
-  const [ent, setEnt] = useState<Record<string, boolean>>({})
-  const catalogue = useAsync(() => api<{ code: string; label: string }[]>('/billing/features/'), [])
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [busy, setBusy] = useState(false)
-
-  async function add(e: FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setErrors({})
-    try {
-      await api('/platform/plans/', { body: { ...f, annual_price: f.annual_price || null, max_branches: f.max_branches ? Number(f.max_branches) : null, max_users: f.max_users ? Number(f.max_users) : null, trial_days: Number(f.trial_days || 0), entitlements: ent, features: f.features.split('\n').map((x) => x.trim()).filter(Boolean) } })
-      setF(blank); setEnt({})
-      toast('Plan created.')
-      list.reload()
-    } catch (err) {
-      setErrors(err instanceof ApiError ? err.fieldErrors() : {})
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function toggle(p: Plan & { is_active: boolean }) {
-    try {
-      await api(`/platform/plans/${p.id}/`, { method: 'PATCH', body: { is_active: !p.is_active } })
-      list.reload()
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : 'Failed.')
-    }
-  }
-  return (
-    <>
-      <h1 className="page-title">Subscription plans</h1>
-      {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
-      <div className="card table-wrap" style={{ marginBottom: 20 }}>
-        {list.loading ? <Skeleton h={80} /> : !list.data?.results.length ? <Empty title="No plans yet" /> : (
-          <table className="tbl"><thead><tr><th>Name</th><th>Price</th><th>Limits</th><th>Trial</th><th>Status</th><th /></tr></thead><tbody>
-            {list.data.results.map((p) => (
-              <tr key={p.id}><td>{p.name}</td><td>{p.currency} {p.price} / {p.interval}</td><td>{(p as unknown as { max_branches: number | null }).max_branches ?? '∞'} branches · {(p as unknown as { max_users: number | null }).max_users ?? '∞'} users</td><td>{(p as unknown as { trial_days: number }).trial_days} days</td><td><span className={`badge ${p.is_active ? 'active' : 'suspended'}`}>{p.is_active ? 'active' : 'hidden'}</span></td>
-                <td><button className="btn sm secondary" onClick={() => toggle(p)}>{p.is_active ? 'Hide' : 'Show'}</button></td></tr>
-            ))}
-          </tbody></table>
-        )}
-      </div>
-      <form className="card" onSubmit={add} noValidate>
-        <h2 style={{ fontSize: '1.2rem' }}>Add a plan</h2>
-        <Field label="Name" error={errors.name}>{(p) => <input {...p} className="input" placeholder="e.g. Starter" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
-        <Field label="Slug" error={errors.slug}>{(p) => <input {...p} className="input" placeholder="e.g. starter" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value })} />}</Field>
-        <Field label="Monthly price (SLE)" error={errors.price}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="e.g. 29.00" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}</Field>
-        <Field label="Description" error={errors.description}>{(p) => <input {...p} className="input" placeholder="Short description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />}</Field>
-        <Field label="Yearly price (SLE, optional)" error={errors.annual_price}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="e.g. 290.00" value={f.annual_price} onChange={(e) => setF({ ...f, annual_price: e.target.value })} />}</Field>
-        <div className="grid g2">
-          <Field label="Maximum branches" error={errors.max_branches} hint="Empty = unlimited.">{(p) => <input {...p} className="input" inputMode="numeric" placeholder="e.g. 3" value={f.max_branches} onChange={(e) => setF({ ...f, max_branches: e.target.value })} />}</Field>
-          <Field label="Maximum users" error={errors.max_users} hint="Active staff, administrators included.">{(p) => <input {...p} className="input" inputMode="numeric" placeholder="e.g. 25" value={f.max_users} onChange={(e) => setF({ ...f, max_users: e.target.value })} />}</Field>
-          <Field label="Free trial (days)" error={errors.trial_days} hint="0 = no trial.">{(p) => <input {...p} className="input" inputMode="numeric" value={f.trial_days} onChange={(e) => setF({ ...f, trial_days: e.target.value })} />}</Field>
-        </div>
-        <fieldset className="list-editor"><legend>Included modules</legend>
-          <p className="hint">Tick nothing to include everything.</p>
-          {(catalogue.data ?? []).map((x) => <label key={x.code} style={{ display: 'block' }}><input type="checkbox" checked={!!ent[x.code]} onChange={(e) => setEnt({ ...ent, [x.code]: e.target.checked })} /> {x.label}</label>)}
-          {errors.entitlements && <p className="err">{errors.entitlements}</p>}
-        </fieldset>
-        <Field label="Features (one per line)" error={errors.features}>{(p) => <textarea {...p} className="input" rows={4} placeholder="One feature per line" value={f.features} onChange={(e) => setF({ ...f, features: e.target.value })} />}</Field>
-        <button className="btn" disabled={busy}>{busy ? <Spinner /> : 'Create plan'}</button>
-      </form>
     </>
   )
 }

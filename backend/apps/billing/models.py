@@ -42,6 +42,9 @@ class TenantSubscription(models.Model):
     current_period_start = models.DateTimeField(null=True, blank=True)
     current_period_end = models.DateTimeField(null=True, blank=True)
     last_paid_at = models.DateTimeField(null=True, blank=True)
+    # the price this restaurant agreed to for its interval: a later plan price change does not touch it unless the platform says so
+    agreed_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    agreed_interval = models.CharField(max_length=5, blank=True)
     status_reason = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -155,3 +158,47 @@ class SubscriptionPayment(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Payments cannot be deleted.")
+
+
+class PlanPriceChange(models.Model):
+    """One version of a plan's prices: kept forever, never edited except to record that it took effect or was cancelled."""
+
+    plan = models.ForeignKey("tenants.SubscriptionPlan", on_delete=models.PROTECT, related_name="price_changes")
+    old_price = models.DecimalField(max_digits=12, decimal_places=2)
+    new_price = models.DecimalField(max_digits=12, decimal_places=2)
+    old_annual_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    new_annual_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=3, default="SLE")
+    interval = models.CharField(max_length=5)  # the plan's own interval, for reference
+    effective_at = models.DateTimeField()
+    apply_to_existing = models.BooleanField(default=False)  # existing subscribers move to the new price at their next renewal
+    reason = models.CharField(max_length=300)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Price history cannot be deleted.")
+
+
+class PlanMigration(models.Model):
+    """A record of moving subscribers from a retired plan to another."""
+
+    from_plan = models.ForeignKey("tenants.SubscriptionPlan", on_delete=models.PROTECT, related_name="+")
+    to_plan = models.ForeignKey("tenants.SubscriptionPlan", on_delete=models.PROTECT, related_name="+")
+    mode = models.CharField(max_length=10)  # now | at_renewal
+    moved = models.PositiveIntegerField(default=0)
+    skipped = models.JSONField(default=list)  # [{restaurant, reason}]
+    reason = models.CharField(max_length=300)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Plan migrations cannot be deleted.")

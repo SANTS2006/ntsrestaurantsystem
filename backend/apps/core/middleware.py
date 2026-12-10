@@ -14,6 +14,7 @@ from django.http import JsonResponse
 from .tenancy import reset_current_tenant, set_current_tenant
 
 EXEMPT_PREFIXES = ("/healthz", "/readyz")
+PAGE_BLOCKED = ("/api/", "/ws/", "/django-admin", "/media/", "/robots.txt", "/sitemap.xml")  # never served for an unavailable restaurant
 
 
 def _deny(status, code, message):
@@ -48,7 +49,7 @@ class TenantMiddleware:
             restaurant = self._restaurant_from_path(request)
             is_platform = restaurant is None
         if restaurant is not None and restaurant.status != "active":
-            return _deny(403, "restaurant_suspended", "This restaurant is currently unavailable.")
+            return self._unavailable(request, restaurant)
         request.is_platform, request.tenant = is_platform, restaurant
         if restaurant is not None:
             from apps.billing import access
@@ -62,6 +63,17 @@ class TenantMiddleware:
         finally:
             reset_current_tenant(token)
 
+
+    def _unavailable(self, request, restaurant):
+        """A suspended or deleted restaurant. Browsers asking for a page are given the website's own "unavailable" page (no restaurant data
+        is attached to the request); everything else, the API above all, gets a structured answer the website can recognise."""
+        kind = "deleted" if restaurant.status == "deleted" else "suspended"
+        if request.method == "GET" and not request.path_info.startswith(PAGE_BLOCKED):
+            request.tenant, request.is_platform, request.tenant_unavailable = None, False, kind
+            return self.get_response(request)
+        if kind == "deleted":
+            return _deny(410, "restaurant_deleted", "This restaurant is no longer available.")
+        return _deny(403, "restaurant_suspended", "This restaurant is currently unavailable.")
 
     @staticmethod
     def _restaurant_from_path(request):

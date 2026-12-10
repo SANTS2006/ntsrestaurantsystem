@@ -84,3 +84,27 @@ def payment_failed(payment):
     r = payment.restaurant
     _send(r, "Payment failed", f"Payment {payment.reference} was not completed: {payment.failure_reason}", key=f"failed:{payment.pk}")
     _send(r, "A subscription payment failed", f"{r.name}: payment {payment.reference} failed.", key=f"failed-p:{payment.pk}", platform=True, email=False)
+
+
+def price_change(sub, plan, change):
+    """Told in advance: current price, new price, when, and for which billing interval."""
+    old = change.old_annual_price if sub.interval == "year" and plan.interval == "month" else change.old_price
+    new = change.new_annual_price if sub.interval == "year" and plan.interval == "month" else change.new_price
+    _send(sub.restaurant, "Your plan price is changing",
+          f"From {_day(change.effective_at)} the {plan.name} plan ({sub.interval}ly) costs {change.currency} {new} instead of {change.currency} {old}. "
+          f"Renewals invoiced after that date use the new price. Invoices already issued do not change.", key=f"price:{change.pk}:{sub.pk}",
+          lines=[f"Current price: {change.currency} {old}", f"New price: {change.currency} {new}", f"Effective: {_day(change.effective_at)}", f"Reason: {change.reason}"])
+
+
+def plan_migrated(sub, old, new, immediate):
+    when = "now" if immediate else "from your next renewal"
+    _send(sub.restaurant, "Your plan is changing", f"The {old.name} plan is being retired. Your subscription moves to the {new.name} plan {when}. Nothing is deleted.",
+          key=f"migrate:{sub.pk}:{old.pk}:{new.pk}:{'now' if immediate else 'renewal'}")
+
+
+def company_status(restaurant, event, history_id):
+    text = {"suspended": "Your restaurant system has been suspended by the platform. Please contact platform support.",
+            "activated": "Your restaurant system has been reactivated by the platform.",
+            "deleted": "Your restaurant has been removed from the platform. Contact platform support if this is a mistake.",
+            "restored": "Your restaurant has been restored by the platform. It stays suspended until the platform reactivates it."}[event]
+    _send(restaurant, f"Restaurant {event}", text, key=f"company-{event}:{history_id}")

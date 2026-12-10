@@ -31,14 +31,21 @@ class RestaurantAdminSerializer(serializers.ModelSerializer):
         model = Restaurant
         fields = ["id", "name", "slug", "status", "logo", "primary_color", "secondary_color", "description",
                   "contact_email", "contact_phone", "address", "city", "country", "latitude", "longitude", "plan", "plan_name", "public_url",
-                  "branches_count", "staff_count", "customers_count", "created_at"]
-        read_only_fields = ["id", "status", "created_at"]  # status only changes through suspend/activate actions
+                  "branches_count", "staff_count", "customers_count", "created_at", "status_reason", "status_changed_at", "deleted_at"]
+        read_only_fields = ["id", "status", "created_at", "status_reason", "status_changed_at", "deleted_at"]  # status only changes through suspend/activate actions
 
     def validate(self, data):
         return check_pin(data, self.instance)
 
     def validate_logo(self, value):
         return validate_logo_file(value)
+
+    def validate_plan(self, value):
+        if value is not None and (not value.is_active or value.archived_at):
+            raise serializers.ValidationError("This plan is not available for new restaurants.")
+        if value is not None and self.instance is not None and self.instance.plan_id == value.pk:
+            return value
+        return value
 
 
 class RestaurantRegistrationSerializer(RestaurantAdminSerializer):
@@ -75,8 +82,39 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = SubscriptionPlan
         fields = ["id", "name", "slug", "description", "price", "annual_price", "currency", "interval", "features", "trial_days", "entitlements",
-                  "max_branches", "max_users", "is_active", "is_featured", "sort_order"]
-        read_only_fields = ["currency"]  # always SLE
+                  "max_branches", "max_users", "is_active", "is_featured", "sort_order", "status", "archived_at", "subscribers", "created_at", "updated_at"]
+        read_only_fields = ["currency", "archived_at", "created_at", "updated_at"]  # currency is always SLE
+
+    status = serializers.SerializerMethodField()
+    subscribers = serializers.SerializerMethodField()
+
+    def get_status(self, plan):
+        from apps.billing.plans import status_of
+
+        return status_of(plan)
+
+    def get_subscribers(self, plan):
+        from apps.billing.plans import impact
+
+        return impact(plan)["subscribers"]
+
+    def validate(self, data):
+        plan = self.instance
+        if plan is not None:
+            from apps.billing.plans import impact
+
+            used = impact(plan)
+            if any(k in data for k in ("price", "annual_price")) and (
+                    {"price": data.get("price", plan.price), "annual_price": data.get("annual_price", plan.annual_price)} != {"price": plan.price, "annual_price": plan.annual_price}):
+                raise serializers.ValidationError({"price": "Change prices with \"Change price\": it keeps the history and protects existing subscribers."})
+            if not used["can_delete"] and "slug" in data and data["slug"] != plan.slug:
+                raise serializers.ValidationError({"slug": "This plan code is referenced by subscriptions or invoices and cannot change."})
+            if used["subscribers"] and "interval" in data and data["interval"] != plan.interval:
+                raise serializers.ValidationError({"interval": "The billing interval cannot change while restaurants are subscribed."})
+        for key in ("price", "annual_price"):
+            if data.get(key) is not None and data[key] < 0:
+                raise serializers.ValidationError({key: "A price cannot be negative."})
+        return data
 
     def validate_trial_days(self, value):
         if value > 90:

@@ -2,12 +2,12 @@ import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ApiError, api, type Page } from '../../lib/api'
 import { Empty, ErrorState, Field, Modal, Skeleton, Spinner, useAsync, useDocumentTitle, useToast } from '../../ui/kit'
-import { useConfirm } from '../../ui/dialogs'
+import { useConfirm, usePrompt } from '../../ui/dialogs'
 import { LocationPicker } from '../../ui/Maps'
 import { fullAddress } from '../../ui/geo'
 
 export type Restaurant = {
-  id: number; name: string; slug: string; status: 'active' | 'suspended'; logo: string | null
+  id: number; name: string; slug: string; status: 'active' | 'suspended' | 'deleted'; logo: string | null; status_reason?: string; deleted_at?: string | null
   primary_color: string; secondary_color: string; description: string; contact_email: string; contact_phone: string
   address: string; city: string; country: string; latitude: string | null; longitude: string | null; public_url: string
   branches_count: number; staff_count: number; customers_count: number
@@ -15,6 +15,7 @@ export type Restaurant = {
 
 export default function Restaurants() {
   const confirm = useConfirm()
+  const prompt = usePrompt()
   useDocumentTitle('Restaurants')
   const toast = useToast()
   const [q, setQ] = useState('')
@@ -23,15 +24,26 @@ export default function Restaurants() {
   const [editing, setEditing] = useState<Restaurant | 'new' | null>(null)
   const list = useAsync(() => api<Page<Restaurant>>('/platform/restaurants/', { params: { q, status, page } }), [q, status, page])
 
-  async function toggle(r: Restaurant) {
-    const suspend = r.status === 'active'
-    if (suspend && !(await confirm({ title: `Suspend ${r.name}?`, message: 'Its website and staff sign-in will stop working immediately.', confirmLabel: 'Suspend', danger: true }))) return
+  async function change(r: Restaurant, action: 'suspend' | 'activate' | 'delete' | 'restore') {
+    const body: Record<string, string> = {}
+    if (action === 'suspend' || action === 'delete') {
+      const verb = action === 'suspend' ? 'Suspend' : 'Delete'
+      const why = action === 'suspend' ? 'Its website, staff and customers are blocked at once. Nothing is deleted.' : 'Its website closes, staff and customers are blocked, and it moves to Deleted companies. Records and payments are kept and you can restore it.'
+      const reason = (await prompt({ title: `${verb} ${r.name}?`, message: why, label: 'Reason (kept in the audit log, never shown to visitors)', required: true, multiline: true, danger: true, confirmLabel: verb })) ?? ''
+      if (!reason) return
+      body.reason = reason
+      if (action === 'delete') {
+        const typed = (await prompt({ title: `Confirm deleting ${r.name}`, label: `Type ${r.slug} to confirm`, required: true, danger: true, confirmLabel: 'Delete company' })) ?? ''
+        if (!typed) return
+        body.confirm = typed
+      }
+    } else if (action === 'restore' && !(await confirm({ title: `Restore ${r.name}?`, message: 'It comes back suspended. Activate it when you are ready for it to open.', confirmLabel: 'Restore' }))) return
     try {
-      await api(`/platform/restaurants/${r.id}/${suspend ? 'suspend' : 'activate'}/`, { body: {} })
-      toast(`${r.name} ${suspend ? 'suspended' : 'activated'}.`)
+      const res = await api<{ note?: string | null }>(`/platform/restaurants/${r.id}/${action}/`, { body })
+      toast(res.note ?? `${r.name}: ${action === 'suspend' ? 'suspended' : action === 'activate' ? 'activated' : action === 'delete' ? 'deleted' : 'restored'}.`)
       list.reload()
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : 'Action failed.')
+      toast(e instanceof ApiError ? (Object.values(e.fieldErrors())[0] ?? e.message) : 'Action failed.')
     }
   }
 
@@ -44,7 +56,7 @@ export default function Restaurants() {
       <div className="toolbar">
         <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Search name, slug or email" aria-label="Search restaurants" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} />
         <select className="input" style={{ maxWidth: 180 }} aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }}>
-          <option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
+          <option value="">Active and suspended</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deleted">Deleted companies</option>
         </select>
       </div>
       {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
@@ -59,11 +71,13 @@ export default function Restaurants() {
                 <tr key={r.id}>
                   <td><span className="swatch" style={{ background: r.primary_color, width: 14, height: 14 }} /> <strong>{r.name}</strong></td>
                   <td><a href={r.public_url} target="_blank" rel="noopener noreferrer">{r.slug}</a></td>
-                  <td><span className={`badge ${r.status}`}>{r.status}</span></td>
+                  <td><span className={`badge ${r.status === 'active' ? 'active' : 'suspended'}`}>{r.status}</span>{r.status_reason && r.status !== 'active' && <div className="muted">{r.status_reason}</div>}</td>
                   <td>{r.branches_count}</td><td>{r.staff_count}</td><td>{r.customers_count}</td>
                   <td style={{ display: 'flex', gap: 6 }}>
-                    <button className="btn sm secondary" onClick={() => setEditing(r)}>Edit</button>
-                    <button className={`btn sm ${r.status === 'active' ? 'danger' : ''}`} onClick={() => toggle(r)}>{r.status === 'active' ? 'Suspend' : 'Activate'}</button>
+                    {r.status !== 'deleted' && <button className="btn sm secondary" onClick={() => setEditing(r)}>Edit</button>}
+                    {r.status === 'active' && <button className="btn sm danger" onClick={() => void change(r, 'suspend')}>Suspend</button>}
+                    {r.status === 'suspended' && <button className="btn sm" onClick={() => void change(r, 'activate')}>Activate</button>}
+                    {r.status === 'deleted' ? <button className="btn sm" onClick={() => void change(r, 'restore')}>Restore</button> : <button className="btn sm ghost" onClick={() => void change(r, 'delete')}>Delete</button>}
                   </td>
                 </tr>
               ))}

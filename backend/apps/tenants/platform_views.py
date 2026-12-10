@@ -94,9 +94,22 @@ class MfaPolicyView(APIView):
 
 class SubscriptionPlanViewSet(viewsets.ModelViewSet):
     permission_classes = [IsPlatformAdminOnPlatformHost]
-    queryset = SubscriptionPlan.objects.all()
     serializer_class = SubscriptionPlanSerializer
-    http_method_names = ["get", "post", "patch", "head", "options"]  # plans are deactivated, not deleted
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]  # delete only removes a plan nothing depends on
+
+    def get_queryset(self):
+        qs = SubscriptionPlan.objects.all()
+        if self.action == "list" and self.request.query_params.get("archived") != "1":
+            qs = qs.filter(archived_at__isnull=True)
+        elif self.action == "list":
+            qs = qs.filter(archived_at__isnull=False)
+        return qs
+
+    def destroy(self, request, *args, **kwargs):
+        from apps.billing import plans
+
+        plans.delete_plan(self.get_object(), str(request.data.get("confirm", "")), request.user, request)
+        return Response(status=204)
 
     def perform_create(self, serializer):
         plan = serializer.save()
@@ -124,8 +137,10 @@ class PlatformRestaurantViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin
         p = self.request.query_params
         if q := p.get("q", "").strip():
             qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q) | Q(contact_email__icontains=q))
-        if p.get("status") in ("active", "suspended"):
+        if p.get("status") in ("active", "suspended", "deleted"):
             qs = qs.filter(status=p["status"])
+        elif self.action == "list":
+            qs = qs.exclude(status="deleted")  # deleted companies have their own list
         return qs.order_by("name")
 
     def get_serializer_class(self):
@@ -163,22 +178,58 @@ class PlatformRestaurantViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin
               metadata={"fields": sorted(request.data.keys())}, request=request)
         return response
 
-    def _set_status(self, request, status_value, action_name):
-        restaurant = self.get_object()
-        if restaurant.status != status_value:
-            Restaurant.unscoped_objects.filter(pk=restaurant.pk).update(status=status_value)
-            audit(f"restaurant.{action_name}", actor=request.user, restaurant=restaurant, obj=restaurant,
-                  metadata={"reason": str(request.data.get("reason", ""))[:300]}, request=request)
-        restaurant = self.get_queryset().get(pk=restaurant.pk)
-        return Response({"success": True, "data": RestaurantAdminSerializer(restaurant, context={"request": request}).data})
+    # status -> the statuses it may come from, and whether a reason is required
+    def _change(self, request, to, event, *, sources, reason_required, confirm_slug=False):
+        from django.utils import timezone
+
+        from apps.billing import notices, services as billing
+        from apps.tenants.models import CompanyStatusHistory
+
+        reason = str(request.data.get("reason", "")).strip()[:300]
+        with transaction.atomic():
+            restaurant = Restaurant.unscoped_objects.select_for_update().get(pk=self.get_object().pk)
+            if restaurant.status not in sources:
+                raise ValidationError({"detail": f"A {restaurant.status} restaurant cannot be {event}."})
+            if reason_required and not reason:
+                raise ValidationError({"reason": "Give a reason."})
+            if confirm_slug and str(request.data.get("confirm", "")) != restaurant.slug:
+                raise ValidationError({"confirm": "Type the restaurant's slug to confirm."})
+            before = restaurant.status
+            now = timezone.now()
+            Restaurant.unscoped_objects.filter(pk=restaurant.pk).update(
+                status=to, status_reason=reason if to != "active" else "", status_changed_at=now, deleted_at=now if to == "deleted" else None)
+            history = CompanyStatusHistory.objects.create(restaurant=restaurant, from_status=before, to_status=to, reason=reason, actor=request.user)
+            audit(f"restaurant.{event}", actor=request.user, restaurant=restaurant, obj=restaurant, metadata={"reason": reason, "from": before, "to": to}, request=request)
+        notices.company_status(restaurant, event, history.pk)
+        annotated = self.get_queryset().filter(pk=restaurant.pk).first() or Restaurant.unscoped_objects.get(pk=restaurant.pk)
+        data = RestaurantAdminSerializer(annotated, context={"request": request}).data
+        state = billing.state_of(restaurant)
+        note = None
+        if to == "active" and not state["operational"]:
+            note = "The restaurant is active, but its subscription is not: staff and customers stay blocked until it is paid or the platform reactivates the subscription."
+        return Response({"success": True, "data": {**data, "subscription_operational": state["operational"], "note": note}})
 
     @action(detail=True, methods=["post"])
     def suspend(self, request, pk=None):
-        return self._set_status(request, Restaurant.Status.SUSPENDED, "suspended")
+        return self._change(request, "suspended", "suspended", sources=("active",), reason_required=True)
 
     @action(detail=True, methods=["post"])
     def activate(self, request, pk=None):
-        return self._set_status(request, Restaurant.Status.ACTIVE, "activated")
+        return self._change(request, "active", "activated", sources=("suspended",), reason_required=False)
+
+    @action(detail=True, methods=["post"], url_path="delete")
+    def delete_company(self, request, pk=None):
+        return self._change(request, "deleted", "deleted", sources=("active", "suspended"), reason_required=True, confirm_slug=True)
+
+    @action(detail=True, methods=["post"])
+    def restore(self, request, pk=None):
+        return self._change(request, "suspended", "restored", sources=("deleted",), reason_required=False)
+
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        rows = self.get_object().status_history.select_related("actor")[:50]
+        return Response({"success": True, "data": [{"from": h.from_status, "to": h.to_status, "reason": h.reason, "by": (h.actor.full_name or h.actor.email) if h.actor else None,
+                                                    "at": h.created_at} for h in rows]})
 
 
 class PlatformDashboardView(APIView):

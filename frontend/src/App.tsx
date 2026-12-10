@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
-import { IS_PLATFORM_SITE } from './lib/config'
+import { IS_PLATFORM_SITE, TENANT_STATUS } from './lib/config'
+import Unavailable from './ui/Unavailable'
 import ForgotPasswordPage from './platform/ForgotPassword'
 import Login from './platform/Login'
 import { About, Contact, Faq, Features, Home, Legal, Pricing } from './platform/site/Pages'
@@ -14,7 +15,7 @@ const Dashboard = lazy(() => import('./platform/admin/Dashboard'))
 const AuditLog = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.AuditLog })))
 const PlatformReports = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.PlatformReports })))
 const PlatformSettings = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.PlatformSettings })))
-const Plans = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.Plans })))
+const Plans = lazy(() => import('./platform/admin/PlanManager'))
 const Restaurants = lazy(() => import('./platform/admin/Restaurants'))
 const Security = lazy(() => import('./ui/Mfa').then((m) => ({ default: m.MfaSettings })))
 const Profile = lazy(() => import('./ui/Profile').then((m) => ({ default: m.ProfileSettings })))
@@ -29,6 +30,7 @@ const PlatformContent = lazy(() => import('./platform/admin/WebsiteContent'))
 const SITE_LINKS = [{ to: '/', label: 'Back to home' }, { to: '/features', label: 'See features' }, { to: '/contact', label: 'Contact us' }]
 
 export default function App() {
+  if (TENANT_STATUS) return <Unavailable kind={TENANT_STATUS} />
   if (!IS_PLATFORM_SITE) {
     return <Routes><Route path="*" element={<RestaurantApp />} /></Routes>
   }

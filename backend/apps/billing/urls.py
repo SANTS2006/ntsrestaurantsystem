@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import plan_views as pv
 from . import views as v
 
 urlpatterns = [
@@ -14,4 +15,13 @@ urlpatterns = [
     path("platform/subscriptions/", v.PlatformSubscriptions.as_view()),
     path("platform/subscriptions/<int:restaurant_id>/", v.PlatformSubscriptionAction.as_view()),
     path("platform/payments/", v.PlatformPayments.as_view()),
+    path("platform/plans/performance/", pv.PerformanceView.as_view()),
+    path("platform/plans/migrations/", pv.MigrationsView.as_view()),
+    path("platform/plans/<int:pk>/impact/", pv.ImpactView.as_view()),
+    path("platform/plans/<int:pk>/price/", pv.PriceView.as_view()),
+    path("platform/plans/<int:pk>/pricing-history/", pv.PricingHistoryView.as_view()),
+    path("platform/plans/<int:pk>/price-changes/<int:change_id>/cancel/", pv.CancelChangeView.as_view()),
+    path("platform/plans/<int:pk>/subscribers/", pv.SubscribersView.as_view()),
+    path("platform/plans/<int:pk>/migrate/", pv.MigrateView.as_view()),
+    path("platform/plans/<int:pk>/<str:act>/", pv.StateView.as_view()),
 ]

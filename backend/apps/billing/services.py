@@ -235,6 +235,8 @@ def renewal_invoice(sub, now=None):
     if plan is None or sub.current_period_end is None:
         return None
     price = price_for(plan, sub.interval)
+    if sub.pending_plan_id is None and sub.agreed_price is not None and sub.agreed_interval == sub.interval:
+        price = sub.agreed_price  # a later change of the plan's price does not change what this restaurant agreed to
     if price is None:  # the plan no longer offers this interval: carry on with its own
         price = money(plan.price)
     existing = SubscriptionInvoice.objects.filter(subscription=sub, kind="renewal", period_start=sub.current_period_end).exclude(status="void").first()
@@ -391,6 +393,8 @@ def _apply_paid(sub, invoice, payment):
         sub.current_period_start, sub.current_period_end = start, period_end(start, interval)
         sub.pending_plan = None
         event = "payment_confirmed" if before_plan == plan.name else "plan_changed"
+    sub.agreed_price = invoice.amount if invoice.kind != "upgrade" else price_for(plan, interval)
+    sub.agreed_interval = interval
     sub.last_paid_at = now
     sub.save()
     if sub.status != SubStatus.ACTIVE:
@@ -407,7 +411,9 @@ def run_cycle(now=None):
     from . import notices
 
     now = now or timezone.now()
-    done = {"trials_expired": 0, "invoices": 0, "past_due": 0, "reminders": 0, "payments_checked": 0}
+    from . import plans
+
+    done = {"trials_expired": 0, "invoices": 0, "past_due": 0, "reminders": 0, "payments_checked": 0, "price_changes": plans.apply_due_changes(now)}
     live = TenantSubscription.objects.select_related("restaurant", "plan", "pending_plan")
 
     for sub in live.filter(status=SubStatus.TRIALING, trial_ends_at__lte=now):
