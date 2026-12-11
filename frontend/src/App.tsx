@@ -16,6 +16,9 @@ const AuditLog = lazy(() => import('./platform/admin/Misc').then((m) => ({ defau
 const PlatformReports = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.PlatformReports })))
 const PlatformSettings = lazy(() => import('./platform/admin/Misc').then((m) => ({ default: m.PlatformSettings })))
 const Plans = lazy(() => import('./platform/admin/PlanManager'))
+const Analytics = lazy(() => import('./platform/admin/Analytics'))
+const Team = lazy(() => import('./platform/admin/Team'))
+const DataManager = lazy(() => import('./platform/admin/DataManager'))
 const PlatformWithdrawals = lazy(() => import('./platform/admin/PlatformWithdrawals'))
 const Restaurants = lazy(() => import('./platform/admin/Restaurants'))
 const Security = lazy(() => import('./ui/Mfa').then((m) => ({ default: m.MfaSettings })))
@@ -55,6 +58,9 @@ export default function App() {
         <Route path="restaurants" element={<Restaurants />} />
         <Route path="plans" element={<Plans />} />
         <Route path="withdrawals" element={<PlatformWithdrawals />} />
+        <Route path="analytics" element={<Analytics />} />
+        <Route path="team" element={<Team />} />
+        <Route path="data" element={<DataManager />} />
         <Route path="subscriptions" element={<Subscriptions />} />
         <Route path="reports" element={<PlatformReports />} />
         <Route path="audit" element={<AuditLog />} />

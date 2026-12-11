@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../lib/api'
@@ -68,7 +69,7 @@ export function CateringRequestPage() {
           <div className="grid g2">
             <Field label="Full name" error={errors.customer_name}>{(p) => <input {...p} className="input" autoComplete="name" placeholder="Enter your full name" value={v.customer_name} onChange={set('customer_name')} />}</Field>
             <Field label="Email address" error={errors.customer_email}>{(p) => <input {...p} className="input" type="email" autoComplete="email" placeholder="Enter your email address" value={v.customer_email} onChange={set('customer_email')} />}</Field>
-            <Field label="Phone number" error={errors.customer_phone}>{(p) => <input {...p} className="input" type="tel" autoComplete="tel" placeholder="Enter your phone number" value={v.customer_phone} onChange={set('customer_phone')} />}</Field>
+            <Field label="Phone number" error={errors.customer_phone}>{(p) => <PhoneInput {...p} className="input" placeholder="Enter your phone number" value={v.customer_phone} onChange={set('customer_phone')} />}</Field>
             <Field label="Type of event" error={errors.event_type}>{(p) => <select {...p} className="input" value={v.event_type} onChange={set('event_type')}>{opts.data?.event_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>}</Field>
             <Field label="Event date" error={errors.event_date}>{(p) => <input {...p} className="input" type="date" min={tomorrow()} value={v.event_date} onChange={set('event_date')} />}</Field>
             <Field label="Expected guests" error={errors.guests}>{(p) => <input {...p} className="input" inputMode="numeric" placeholder="e.g. 120" value={v.guests} onChange={set('guests')} />}</Field>

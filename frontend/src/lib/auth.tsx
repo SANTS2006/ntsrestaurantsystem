@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, tokenStore } from './api'
 import { LogoutOverlay } from '../ui/Loaders'
 
-export type Me = { id: number; email: string; full_name: string; phone?: string; avatar?: string | null; role: string | null; roles?: { role: string; label: string }[]; subscription?: { operational: boolean; status: string | null; reason: string | null } | null; branch_ids: number[]; must_change_password: boolean; mfa?: { enabled: boolean; required: boolean; enforced: boolean; challenge?: boolean; switched_on?: boolean } }
+export type Me = { id: number; email: string; full_name: string; phone?: string; avatar?: string | null; role: string | null; roles?: { role: string; label: string }[]; subscription?: { operational: boolean; status: string | null; reason: string | null } | null; branch_ids: number[]; must_change_password: boolean; platform_role?: string | null; platform_permissions?: string[]; mfa?: { enabled: boolean; required: boolean; enforced: boolean; challenge?: boolean; switched_on?: boolean } }
 export type MfaChallenge = { mfa_token: string }
 type Ctx = {
   me: Me | null

@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ApiError, api, type Page } from '../../lib/api'
@@ -104,7 +105,7 @@ function StaffForm({ roles, branches, member, onClose, onSaved }: { roles: [stri
         {errors.form && !Object.keys(errors).some((k) => k !== 'form') && <div className="alert error" role="alert">{errors.form}</div>}
         <Field label="Full name" error={errors.full_name}>{(p) => <input {...p} className="input" placeholder="Enter the full name" value={v.full_name} onChange={(e) => setV({ ...v, full_name: e.target.value })} />}</Field>
         <Field label="Email address" error={errors.email} hint={member ? 'Fix a mistake here. They must confirm the new address before signing in again.' : 'A secure password-setup link is sent here.'}>{(p) => <input {...p} className="input" type="email" placeholder="Enter the email address" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />}</Field>
-        <Field label="Phone (optional)" error={errors.phone}>{(p) => <input {...p} className="input" type="tel" placeholder="Enter the phone number" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />}</Field>
+        <Field label="Phone (optional)" error={errors.phone}>{(p) => <PhoneInput {...p} className="input" placeholder="Enter the phone number" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />}</Field>
         <Field label="Role" error={errors.role}>{(p) => <select {...p} className="input" value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>{roles.map(([r, l]) => <option key={r} value={r}>{l}</option>)}</select>}</Field>
         <ExtraRoles roles={roles.filter(([r]) => r !== v.role)} value={extra} onChange={setExtra} error={errors.extra_roles} />
         <fieldset style={{ border: '1px solid var(--border)', borderRadius: 10, marginBottom: 14 }}><legend>Branches</legend>

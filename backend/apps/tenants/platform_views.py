@@ -225,6 +225,53 @@ class PlatformRestaurantViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin
     def restore(self, request, pk=None):
         return self._change(request, "suspended", "restored", sources=("deleted",), reason_required=False)
 
+    @action(detail=True, methods=["post"])
+    def purge(self, request, pk=None):
+        """Remove a deleted company and everything that belongs to it, for good. Super administrators only. It is refused while the company
+        is not deleted, until the retention period has passed, and for companies whose financial records the system must keep."""
+        from datetime import timedelta
+
+        from django.db.models import ProtectedError
+        from django.utils import timezone
+
+        reason = str(request.data.get("reason", "")).strip()[:300]
+        with transaction.atomic():
+            r = Restaurant.unscoped_objects.select_for_update().get(pk=self.get_object().pk)
+            if r.status != "deleted":
+                raise ValidationError({"detail": "Only a deleted company can be removed permanently. Delete it first."})
+            wait = settings.COMPANY_PURGE_MIN_DAYS
+            if r.deleted_at and r.deleted_at > timezone.now() - timedelta(days=wait):
+                raise ValidationError({"detail": f"A deleted company is kept for {wait} days before it can be removed permanently (until {(r.deleted_at + timedelta(days=wait)).date()})."})
+            if not reason:
+                raise ValidationError({"reason": "Give a reason."})
+            if str(request.data.get("confirm", "")) != r.slug or request.data.get("understand") is not True:
+                raise ValidationError({"confirm": "Type the restaurant's slug and tick that this cannot be undone."})
+            facts = {"name": r.name, "slug": r.slug, "memberships": r.memberships.count(), "reason": reason, "deleted_at": str(r.deleted_at)}
+            from apps.core.models import AuditLog
+            from apps.tenants.models import Branch, CompanyStatusHistory
+
+            clearable = (Branch, CompanyStatusHistory, AuditLog)  # structure and trail rows: removed or detached; anything else is a record to keep
+            try:
+                with transaction.atomic():
+                    for _ in range(6):
+                        try:
+                            r.delete()
+                            break
+                        except ProtectedError as exc:
+                            other = [o for o in exc.protected_objects if not isinstance(o, clearable)]
+                            if other:
+                                raise
+                            CompanyStatusHistory.objects.filter(restaurant=r).delete()
+                            AuditLog.objects.filter(restaurant=r).update(restaurant=None)  # the trail stays, without the link
+                            Branch.unscoped.filter(restaurant=r).delete()
+                    else:
+                        raise ValidationError({"detail": "The company could not be removed completely, so nothing was removed."})
+            except ProtectedError as exc:
+                kinds = sorted({str(o._meta.verbose_name_plural) for o in exc.protected_objects if not isinstance(o, clearable)})[:6]
+                raise ValidationError({"detail": "This company has financial records that must be kept (" + ", ".join(kinds) + "), so it cannot be removed permanently. It stays deleted."})
+            audit("restaurant.purged", actor=request.user, metadata=facts, request=request)
+        return Response({"success": True, "data": {"purged": True}})
+
     @action(detail=True, methods=["get"])
     def history(self, request, pk=None):
         rows = self.get_object().status_history.select_related("actor")[:50]

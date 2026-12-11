@@ -141,6 +141,10 @@ def test_customer_pays_by_dial_code_and_the_order_is_confirmed_only_after_monime
 
     settings.PAYMENT_PROVIDER = "monime"
     RestaurantSettings.objects.filter(restaurant=world["a"]).update(online_payments_enabled=True)
+    from apps.payments.models import PaymentAccount
+    from apps.payments.vault import seal
+
+    PaymentAccount.objects.create(restaurant=world["a"], space_id="spc-a", access_token_enc=seal("tok-a-000000000000"), webhook_secret_enc=seal("w" * 40), webhook_token="tok-a")
     state = {"status": "pending", "value": 0}
 
     def create_code():

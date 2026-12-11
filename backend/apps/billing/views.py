@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers
+from apps.core.phone import PhoneField
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -103,7 +104,7 @@ class PaymentView(Tenant):
 
 class PayInput(serializers.Serializer):
     invoice_id = serializers.IntegerField()
-    phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True, default="")
+    phone = PhoneField(required=False, allow_blank=True, default="")
 
 
 class PayView(Tenant):

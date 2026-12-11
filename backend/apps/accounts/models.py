@@ -61,6 +61,7 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)  # Django admin site access only
     is_platform_admin = models.BooleanField(default=False)
+    platform_role = models.CharField(max_length=20, default="super_admin")  # what a platform administrator may do: see accounts.platform_perms
     email_verified = models.BooleanField(default=False)
     must_change_password = models.BooleanField(default=False)
     temp_password_expires_at = models.DateTimeField(null=True, blank=True)

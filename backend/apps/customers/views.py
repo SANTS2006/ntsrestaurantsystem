@@ -2,6 +2,7 @@ import re
 
 from django.db import transaction
 from rest_framework import serializers, viewsets
+from apps.core.phone import PhoneField
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -40,7 +41,7 @@ def profile_data(request):
 
 class ProfileSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150, required=False, allow_blank=False)
-    phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True)
+    phone = PhoneField(required=False, allow_blank=True)
     preferences = serializers.DictField(child=serializers.BooleanField(), required=False)
 
     def validate_preferences(self, value):

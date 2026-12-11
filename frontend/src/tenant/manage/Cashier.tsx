@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import RequestsPanel from '../qr/RequestsPanel'
@@ -203,7 +204,7 @@ function NewOrder({ hasShift, goShift, onCreated }: { hasShift: boolean; goShift
             <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Customer and notes</summary>
             <div style={{ paddingTop: 10 }}>
               <Field label="Customer name (optional)">{(p) => <input {...p} className="input" placeholder="Enter the customer name" value={f.contact_name} onChange={set('contact_name')} />}</Field>
-              <div className="grid g2"><Field label="Phone" error={errors.contact_phone}>{(p) => <input {...p} className="input" type="tel" placeholder="Enter phone number" value={f.contact_phone} onChange={set('contact_phone')} />}</Field>
+              <div className="grid g2"><Field label="Phone" error={errors.contact_phone}>{(p) => <PhoneInput {...p} className="input" placeholder="Enter phone number" value={f.contact_phone} onChange={set('contact_phone')} />}</Field>
                 <Field label="Email (for the receipt)">{(p) => <input {...p} className="input" type="email" placeholder="Optional" value={f.contact_email} onChange={set('contact_email')} />}</Field></div>
               {f.fulfilment === 'delivery' && <>{errors.address && <p className="err">{errors.address}</p>}<div className="grid g2"><Field label="Street">{(p) => <input {...p} className="input" placeholder="Delivery address" value={f.line1} onChange={set('line1')} />}</Field><Field label="City">{(p) => <input {...p} className="input" placeholder="City" value={f.city} onChange={set('city')} />}</Field></div></>}
               <Field label="Instructions">{(p) => <input {...p} className="input" placeholder="e.g. table 4, no pepper" value={f.notes} onChange={set('notes')} />}</Field>
@@ -216,7 +217,7 @@ function NewOrder({ hasShift, goShift, onCreated }: { hasShift: boolean; goShift
             {cashOptions.length > 0 && <div className="quick-cash">{cashOptions.map((v, i) => <button type="button" key={v} className="btn sm secondary" onClick={() => setF({ ...f, amount_received: v.toFixed(2) })}>{i === 0 && v === total ? 'Exact' : money(v.toFixed(2))}</button>)}</div>}
             <Field label="Cash received" error={errors.amount_received}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="e.g. 50.00" value={f.amount_received} onChange={set('amount_received')} />}</Field>
             {change !== null && change >= 0 && <p style={{ fontSize: '1.15rem' }}>Change due: <b>{money(change.toFixed(2))}</b></p>}</>}
-          {f.payment === 'mobile_money' && <Field label="Mobile money number" error={errors.payer_phone}>{(p) => <input {...p} className="input" type="tel" placeholder="Enter your mobile money number" value={f.payer_phone} onChange={set('payer_phone')} />}</Field>}
+          {f.payment === 'mobile_money' && <Field label="Mobile money number" error={errors.payer_phone}>{(p) => <PhoneInput {...p} className="input" placeholder="Enter your mobile money number" value={f.payer_phone} onChange={set('payer_phone')} />}</Field>}
           <button className="btn lg" style={{ width: '100%' }} disabled={busy || !items.length || !!quote.error}>{busy ? <Spinner /> : `Charge ${quote.data ? money(quote.data.total) : ''}`.trim()}</button>
           {lines.length > 0 && <button type="button" className="btn ghost sm" style={{ width: '100%', marginTop: 6 }} onClick={() => setLines([])}>Clear order</button>}
         </div>

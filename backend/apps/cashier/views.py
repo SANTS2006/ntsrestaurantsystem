@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 from rest_framework import mixins, serializers, viewsets
+from apps.core.phone import PhoneField
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -191,13 +192,13 @@ class CashierOrderSerializer(serializers.Serializer):
     fulfilment = serializers.ChoiceField(choices=[Fulfilment.PICKUP, Fulfilment.DINE_IN, Fulfilment.DELIVERY], default=Fulfilment.DINE_IN)
     branch_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     contact_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="Walk-in customer")
-    contact_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True, default="", error_messages={"invalid": "Enter a valid phone number."})
+    contact_phone = PhoneField(required=False, allow_blank=True, default="", error_messages={"invalid": "Enter a valid phone number."})
     contact_email = serializers.EmailField(required=False, allow_blank=True, default="")
     notes = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
     address = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=250), required=False, default=dict)
     payment = serializers.ChoiceField(choices=["cash", "mobile_money", "pay_later"])
     amount_received = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True, default=None)
-    payer_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True, default="")
+    payer_phone = PhoneField(required=False, allow_blank=True, default="")
     discount = DiscountInput(required=False, allow_null=True, default=None)
 
     def validate(self, a):

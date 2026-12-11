@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from apps.core.phone import PhoneField
 
 from .models import Fulfilment, Order, OrderItem, OrderStatusHistory, PaymentMethod
 from .pricing import LineInput
@@ -23,7 +24,7 @@ class CheckoutSerializer(QuoteSerializer):
     branch_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     payment_method = serializers.ChoiceField(choices=PaymentMethod.values)
     contact_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
-    contact_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", error_messages={"invalid": "Enter a valid phone number."})
+    contact_phone = PhoneField(error_messages={"invalid": "Enter a valid phone number."})
     notes = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
     address_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     address = CheckoutAddress(required=False, allow_null=True, default=None)

@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { AlertTriangle, Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ApiError, api, type Page } from '../../lib/api'
@@ -147,7 +148,7 @@ function SupplierModal({ s, onClose, onSaved }: { s: Partial<Sup>; onClose: () =
         <div className="grid g2">
           <Field label="Name">{(p) => <input {...p} className="input" value={f.name} onChange={set('name')} />}</Field>
           <Field label="Contact person">{(p) => <input {...p} className="input" value={f.contact_name} onChange={set('contact_name')} />}</Field>
-          <Field label="Phone">{(p) => <input {...p} className="input" type="tel" value={f.phone} onChange={set('phone')} />}</Field>
+          <Field label="Phone">{(p) => <PhoneInput {...p} className="input" value={f.phone} onChange={set('phone')} />}</Field>
           <Field label="Email">{(p) => <input {...p} className="input" type="email" value={f.email} onChange={set('email')} />}</Field>
         </div>
         <Field label="Address">{(p) => <input {...p} className="input" value={f.address} onChange={set('address')} />}</Field>

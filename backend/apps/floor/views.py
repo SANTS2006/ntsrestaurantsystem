@@ -2,6 +2,7 @@ from datetime import date
 
 from django.utils import timezone
 from rest_framework import serializers
+from apps.core.phone import PhoneField
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -78,7 +79,7 @@ class BookInput(serializers.Serializer):
     time = serializers.RegexField(r"^\d{2}:\d{2}$")
     party_size = serializers.IntegerField(min_value=1, max_value=100)
     customer_name = serializers.CharField(max_length=150)
-    customer_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", error_messages={"invalid": "Enter a valid phone number."})
+    customer_phone = PhoneField(error_messages={"invalid": "Enter a valid phone number."})
     customer_email = serializers.EmailField(required=False, allow_blank=True)
     notes = serializers.CharField(max_length=300, required=False, allow_blank=True)
     accept_privacy = serializers.BooleanField()
@@ -193,7 +194,7 @@ class ReservationView(StaffBase):
             party_size = serializers.IntegerField(min_value=1, max_value=100, required=False)
             table_id = serializers.IntegerField(required=False)
             customer_name = serializers.CharField(max_length=150, required=False)
-            customer_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False)
+            customer_phone = PhoneField(required=False)
             customer_email = serializers.EmailField(required=False, allow_blank=True)
             notes = serializers.CharField(max_length=300, required=False, allow_blank=True)
 

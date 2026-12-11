@@ -5,6 +5,7 @@ import qrcode
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, serializers, viewsets
+from apps.core.phone import PhoneField
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
@@ -55,7 +56,7 @@ class PublicTableView(PublicQRBase):
 class RequestInput(serializers.Serializer):
     items = LineInput(many=True)
     customer_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
-    customer_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True, default="", error_messages={"invalid": "Enter a valid phone number."})
+    customer_phone = PhoneField(required=False, allow_blank=True, default="", error_messages={"invalid": "Enter a valid phone number."})
     notes = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
     website = serializers.CharField(required=False, allow_blank=True, default="")  # honeypot: humans never fill this in
 
@@ -241,7 +242,7 @@ class RequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 class ConvertSerializer(serializers.Serializer):
     payment = serializers.ChoiceField(choices=["cash", "mobile_money", "pay_later"])
     amount_received = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True, default=None)
-    payer_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True, default="")
+    payer_phone = PhoneField(required=False, allow_blank=True, default="")
 
     def validate(self, a):
         if a["payment"] == "cash" and a["amount_received"] is None:

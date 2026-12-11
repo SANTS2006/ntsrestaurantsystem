@@ -1,3 +1,4 @@
+import PhoneInput from './PhoneInput'
 import { Camera, KeyRound, Mail, Monitor, Moon, Sun, Trash2, User, Volume2, VolumeX } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../lib/api'
@@ -80,7 +81,7 @@ export function ProfileSettings() {
         <form className="card" onSubmit={save} noValidate>
           <h3 style={{ display: 'flex', gap: 8, alignItems: 'center' }}><User size={18} aria-hidden /> Your details</h3>
           <Field label="Full name" error={errors.full_name}>{(p) => <input {...p} className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
-          <Field label="Phone number" error={errors.phone}>{(p) => <input {...p} className="input" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
+          <Field label="Phone number" error={errors.phone}>{(p) => <PhoneInput {...p} className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
           <button className="btn" disabled={busy === 'details'}>{busy === 'details' ? <Spinner size={18} /> : 'Save changes'}</button>
         </form>
 

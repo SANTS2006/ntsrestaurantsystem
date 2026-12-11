@@ -59,7 +59,11 @@ def can_assign_role(actor_role, target_role) -> bool:
 class IsPlatformAdmin(BasePermission):
     def has_permission(self, request, view):
         u = request.user
-        return bool(u and u.is_authenticated and u.is_platform_admin and u.is_active)
+        if not (u and u.is_authenticated and u.is_platform_admin and u.is_active):
+            return False
+        from .platform_perms import allowed
+
+        return allowed(u, request.path_info, request.method)  # the role decides, per endpoint (see platform_perms.RULES)
 
 
 class IsPlatformAdminOnPlatformHost(IsPlatformAdmin):

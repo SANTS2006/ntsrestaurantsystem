@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { ApiError, api, type Page } from '../../lib/api'
 import { Empty, ErrorState, Field, Modal, Skeleton, Spinner, useAsync, useDocumentTitle, useToast } from '../../ui/kit'
+import { useAuth } from '../../lib/auth'
 import { useConfirm, usePrompt } from '../../ui/dialogs'
 import { LocationPicker } from '../../ui/Maps'
 import { fullAddress } from '../../ui/geo'
@@ -16,6 +17,8 @@ export type Restaurant = {
 export default function Restaurants() {
   const confirm = useConfirm()
   const prompt = usePrompt()
+  const { me } = useAuth()
+  const purgeable = !!me?.platform_permissions?.some((p) => p === '*' || p === 'companies.purge')
   useDocumentTitle('Restaurants')
   const toast = useToast()
   const [q, setQ] = useState('')
@@ -24,8 +27,8 @@ export default function Restaurants() {
   const [editing, setEditing] = useState<Restaurant | 'new' | null>(null)
   const list = useAsync(() => api<Page<Restaurant>>('/platform/restaurants/', { params: { q, status, page } }), [q, status, page])
 
-  async function change(r: Restaurant, action: 'suspend' | 'activate' | 'delete' | 'restore') {
-    const body: Record<string, string> = {}
+  async function change(r: Restaurant, action: 'suspend' | 'activate' | 'delete' | 'restore' | 'purge') {
+    const body: Record<string, unknown> = {}
     if (action === 'suspend' || action === 'delete') {
       const verb = action === 'suspend' ? 'Suspend' : 'Delete'
       const why = action === 'suspend' ? 'Its website, staff and customers are blocked at once. Nothing is deleted.' : 'Its website closes, staff and customers are blocked, and it moves to Deleted companies. Records and payments are kept and you can restore it.'
@@ -37,6 +40,11 @@ export default function Restaurants() {
         if (!typed) return
         body.confirm = typed
       }
+    } else if (action === 'purge') {
+      const reason = (await prompt({ title: `Remove ${r.name} permanently?`, message: 'Everything that belongs to this company is erased for good and cannot be restored. It is refused while financial records exist.', label: 'Reason (kept in the audit log)', required: true, danger: true, confirmLabel: 'Continue' })) ?? ''
+      const typed = reason ? ((await prompt({ title: 'Confirm permanent removal', label: `Type ${r.slug} to confirm`, required: true, danger: true, confirmLabel: 'Remove permanently' })) ?? '') : ''
+      if (!typed) return
+      body.reason = reason; body.confirm = typed; body.understand = true
     } else if (action === 'restore' && !(await confirm({ title: `Restore ${r.name}?`, message: 'It comes back suspended. Activate it when you are ready for it to open.', confirmLabel: 'Restore' }))) return
     try {
       const res = await api<{ note?: string | null }>(`/platform/restaurants/${r.id}/${action}/`, { body })
@@ -77,7 +85,7 @@ export default function Restaurants() {
                     {r.status !== 'deleted' && <button className="btn sm secondary" onClick={() => setEditing(r)}>Edit</button>}
                     {r.status === 'active' && <button className="btn sm danger" onClick={() => void change(r, 'suspend')}>Suspend</button>}
                     {r.status === 'suspended' && <button className="btn sm" onClick={() => void change(r, 'activate')}>Activate</button>}
-                    {r.status === 'deleted' ? <button className="btn sm" onClick={() => void change(r, 'restore')}>Restore</button> : <button className="btn sm ghost" onClick={() => void change(r, 'delete')}>Delete</button>}
+                    {r.status === 'deleted' ? <><button className="btn sm" onClick={() => void change(r, 'restore')}>Restore</button>{purgeable && <button className="btn sm danger" onClick={() => void change(r, 'purge')}>Remove permanently</button>}</> : <button className="btn sm ghost" onClick={() => void change(r, 'delete')}>Delete</button>}
                   </td>
                 </tr>
               ))}

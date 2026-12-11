@@ -11,8 +11,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.core.models import audit
+from apps.core.phone import PhoneField
 
-from . import mfa, services
+from . import mfa, platform_perms, services
 from .google import GoogleAuthError
 from .models import Role, User
 from .permissions import IsManagerOrAbove, accessible_branch_ids, effective_role, get_membership
@@ -104,6 +105,8 @@ class MeView(APIView):
             "roles": held_roles(request),
             "subscription": _subscription_hint(request),
             "must_change_password": u.must_change_password,
+            "platform_role": u.platform_role if u.is_platform_admin else None,
+            "platform_permissions": sorted(platform_perms.perms_of(u)) if u.is_platform_admin else [],
             "mfa": {"enabled": u.mfa_enabled, "required": mfa.required_for(u), "enforced": mfa.enforced(), "challenge": mfa.challenge_required(u), "switched_on": mfa.switched_on()},
         }})
 
@@ -161,7 +164,7 @@ class ChangePasswordView(APIView):
 class RegisterSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
     email = serializers.EmailField()
-    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    phone = PhoneField(required=False, allow_blank=True, default="")
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     accept_terms = serializers.BooleanField()
 
@@ -271,7 +274,7 @@ class GoogleLoginView(AnonAuthView):
 class StaffInviteSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
     email = serializers.EmailField()
-    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    phone = PhoneField(required=False, allow_blank=True, default="")
     role = serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)])
     branch_ids = serializers.ListField(child=serializers.IntegerField(), required=False, default=list)
     extra_roles = serializers.ListField(child=serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)]), required=False, default=list)

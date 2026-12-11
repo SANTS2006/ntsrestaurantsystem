@@ -11,6 +11,7 @@ from urllib.parse import quote
 from django.db import transaction
 from django.db.models import Q
 from rest_framework import mixins, serializers, viewsets
+from apps.core.phone import PhoneField
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
@@ -35,7 +36,7 @@ def member_json(m):
 class StaffUpdateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150, required=False)
     email = serializers.EmailField(required=False)
-    phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True)
+    phone = PhoneField(required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)], required=False)
     branch_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
     extra_roles = serializers.ListField(child=serializers.ChoiceField(choices=[r for r in Role.values if r not in (Role.PLATFORM_ADMIN, Role.CUSTOMER)]), required=False)

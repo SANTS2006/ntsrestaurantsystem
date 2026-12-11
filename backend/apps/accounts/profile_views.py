@@ -3,6 +3,7 @@ import re
 
 from django.db import transaction
 from rest_framework import serializers
+from apps.core.phone import PhoneField
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -38,7 +39,7 @@ class ProfileView(APIView):
     def patch(self, request):
         class S(serializers.Serializer):
             full_name = serializers.CharField(max_length=150, required=False, allow_blank=False)
-            phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", required=False, allow_blank=True)
+            phone = PhoneField(required=False, allow_blank=True)
 
         s = S(data=request.data)
         s.is_valid(raise_exception=True)

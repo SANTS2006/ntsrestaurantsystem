@@ -12,8 +12,8 @@ const groups: NavGroup[] = [
     { to: '/admin/plans', label: 'Plans', icon: CreditCard }, { to: '/admin/subscriptions', label: 'Subscriptions', icon: Wallet }, { to: '/admin/withdrawals', label: 'Withdrawals', icon: Banknote },
   ] },
   { label: 'Website', items: [{ to: '/admin/website', label: 'Website content', icon: Globe }, { to: '/admin/builder', label: 'Page builder', icon: LayoutTemplate }, { to: '/admin/messages', label: 'Website contact', icon: Inbox }] },
-  { label: 'Insight', items: [{ to: '/admin/reports', label: 'Reports', icon: BarChart3 }, { to: '/admin/audit', label: 'Audit log', icon: ScrollText }, { to: '/admin/system', label: 'System', icon: Activity }] },
-  { label: 'Configuration', items: [{ to: '/admin/notifications', label: 'Notifications', icon: Bell }, { to: '/admin/settings', label: 'Settings', icon: Settings }, { to: '/admin/security', label: 'Security', icon: ShieldCheck }] },
+  { label: 'Insight', items: [{ to: '/admin/analytics', label: 'Analytics', icon: BarChart3 }, { to: '/admin/reports', label: 'Reports', icon: BarChart3 }, { to: '/admin/data', label: 'Data management', icon: ScrollText }, { to: '/admin/audit', label: 'Audit log', icon: ScrollText }, { to: '/admin/system', label: 'System', icon: Activity }] },
+  { label: 'Configuration', items: [{ to: '/admin/notifications', label: 'Notifications', icon: Bell }, { to: '/admin/settings', label: 'Settings', icon: Settings }, { to: '/admin/security', label: 'Security', icon: ShieldCheck }, { to: '/admin/team', label: 'Platform team', icon: ShieldCheck }] },
 ]
 
 export default function AdminLayout() {

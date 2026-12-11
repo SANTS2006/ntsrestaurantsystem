@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { CalendarPlus, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, api, type Page } from '../../lib/api'
@@ -127,7 +128,7 @@ function Booking({ branch, day, onClose, onSaved }: { branch: string; day: strin
           <Field label="Time">{(p) => <input {...p} className="input" type="time" step={1800} value={f.time} onChange={set('time')} />}</Field>
           <Field label="Guests">{(p) => <input {...p} className="input" type="number" min={1} max={100} value={f.party_size} onChange={set('party_size')} />}</Field>
           <Field label="Guest name">{(p) => <input {...p} className="input" value={f.customer_name} onChange={set('customer_name')} />}</Field>
-          <Field label="Phone">{(p) => <input {...p} className="input" type="tel" value={f.customer_phone} onChange={set('customer_phone')} />}</Field>
+          <Field label="Phone">{(p) => <PhoneInput {...p} className="input" value={f.customer_phone} onChange={set('customer_phone')} />}</Field>
           <Field label="Email (optional, for confirmation)">{(p) => <input {...p} className="input" type="email" value={f.customer_email} onChange={set('customer_email')} />}</Field>
         </div>
         <Field label="Notes">{(p) => <input {...p} className="input" maxLength={300} value={f.notes} onChange={set('notes')} />}</Field>

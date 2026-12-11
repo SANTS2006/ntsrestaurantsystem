@@ -285,3 +285,17 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .93rem; }
 
 .nav .logo img { border-radius: 8px; display: block; }
 .login-logo { display: block; margin: 0 auto 12px; }
+
+/* ---------- inputs: one consistent look everywhere (refinements) ---------- */
+select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 13px center; }
+textarea.input { resize: vertical; line-height: 1.5; min-height: 88px; }
+.input:disabled, .input[readonly] { background: var(--bg-soft); color: var(--muted); cursor: not-allowed; }
+.input[readonly]:not(:disabled) { cursor: text; }
+.input[aria-invalid='true']:focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent); }
+.input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px var(--surface) inset; -webkit-text-fill-color: var(--text); caret-color: var(--text); }
+input[type='number'].input { -moz-appearance: textfield; } input[type='number'].input::-webkit-outer-spin-button, input[type='number'].input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); width: 1.05rem; height: 1.05rem; vertical-align: -2px; }
+input[type='date'].input, input[type='datetime-local'].input, input[type='time'].input { min-height: 44px; }
+.input:focus-visible { outline: none; }

@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { ApiError, api } from '../../lib/api'
@@ -147,7 +148,7 @@ export default function QRMenu() {
           {quote.error && <ErrorState message={quote.error} onRetry={quote.reload} />}
           {quote.data && <p style={{ fontSize: '1.15rem' }}><b>Total: {money(quote.data.total)}</b> <span className="muted">(you pay the cashier)</span></p>}
           {d.identification !== 'none' && <Field label="Your name" error={errors.customer_name}>{(p) => <input {...p} className="input" placeholder="Enter your name" value={f.customer_name} onChange={(e) => setF({ ...f, customer_name: e.target.value })} />}</Field>}
-          {d.identification === 'phone' && <Field label="Phone number" error={errors.customer_phone}>{(p) => <input {...p} className="input" type="tel" placeholder="Enter your phone number" value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} />}</Field>}
+          {d.identification === 'phone' && <Field label="Phone number" error={errors.customer_phone}>{(p) => <PhoneInput {...p} className="input" placeholder="Enter your phone number" value={f.customer_phone} onChange={(e) => setF({ ...f, customer_phone: e.target.value })} />}</Field>}
           <Field label="Note for the staff (optional)">{(p) => <input {...p} className="input" maxLength={200} placeholder="e.g. no pepper, extra plates" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />}</Field>
           {/* honeypot: hidden from people, tempting to bots */}
           <div aria-hidden style={{ position: 'absolute', left: '-9999px' }}><label>Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></label></div>

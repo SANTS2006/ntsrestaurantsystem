@@ -1,3 +1,4 @@
+import PhoneInput from '../ui/PhoneInput'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, api } from '../lib/api'
@@ -73,7 +74,7 @@ export function ReservePage() {
         {errors.time && <p className="err">{errors.time}</p>}
         <div className="grid g2">
           <Field label="Your name" error={errors.customer_name}>{(p) => <input {...p} className="input" autoComplete="name" value={f.customer_name} onChange={set('customer_name')} />}</Field>
-          <Field label="Phone" error={errors.customer_phone}>{(p) => <input {...p} className="input" type="tel" autoComplete="tel" value={f.customer_phone} onChange={set('customer_phone')} />}</Field>
+          <Field label="Phone" error={errors.customer_phone}>{(p) => <PhoneInput {...p} className="input" value={f.customer_phone} onChange={set('customer_phone')} />}</Field>
           <Field label="Email (for your confirmation)" error={errors.customer_email}>{(p) => <input {...p} className="input" type="email" autoComplete="email" value={f.customer_email} onChange={set('customer_email')} />}</Field>
         </div>
         <Field label="Anything we should know? (optional)">{(p) => <input {...p} className="input" maxLength={300} placeholder="Allergies, celebration, high chair…" value={f.notes} onChange={set('notes')} />}</Field>

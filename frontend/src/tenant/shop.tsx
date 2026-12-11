@@ -1,3 +1,4 @@
+import PhoneInput from '../ui/PhoneInput'
 import { Banknote, Check, Minus, Plus, ShoppingCart, Smartphone, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -283,7 +284,7 @@ export function CheckoutPage() {
               )}
             </>
           )}
-          <Field label="Phone number" error={errors.phone ?? errors.contact_phone}>{(f) => <input {...f} className="input" type="tel" autoComplete="tel" placeholder="Enter your phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
+          <Field label="Phone number" error={errors.phone ?? errors.contact_phone}>{(f) => <PhoneInput {...f} className="input" placeholder="Enter your phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
           <Field label="Notes for the restaurant (optional)">{(f) => <textarea {...f} className="input" rows={2} maxLength={300} placeholder="Anything we should know?" value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
         </div>
         <div className="card">

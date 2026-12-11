@@ -1,3 +1,4 @@
+import PhoneInput from '../../ui/PhoneInput'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, api, type Page } from '../../lib/api'
@@ -106,7 +107,7 @@ function ConvertModal({ req, onClose, onDone }: { req: Req; onClose: () => void;
         <Field label="Payment">{(p) => <select {...p} className="input" value={payment} onChange={(e) => setPayment(e.target.value)}><option value="cash">Cash</option>{site.online_payments && <option value="mobile_money">Mobile money</option>}<option value="pay_later">Pay later</option></select>}</Field>
         {payment === 'cash' && <Field label="Cash received">{(p) => <input {...p} className="input" inputMode="decimal" placeholder="e.g. 50.00" value={received} onChange={(e) => setReceived(e.target.value)} />}</Field>}
         {payment === 'cash' && change !== null && change >= 0 && <p>Change: <b>{money(change.toFixed(2))}</b></p>}
-        {payment === 'mobile_money' && <Field label="Mobile money number">{(p) => <input {...p} className="input" type="tel" placeholder="Customer's number" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>}
+        {payment === 'mobile_money' && <Field label="Mobile money number">{(p) => <PhoneInput {...p} className="input" placeholder="Customer's number" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>}
         <button className="btn" disabled={busy}>{busy ? <Spinner /> : 'Create order'}</button>
       </form>
     </Modal>

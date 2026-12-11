@@ -5,6 +5,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import mixins, serializers, viewsets
+from apps.core.phone import PhoneField
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -50,7 +51,7 @@ class PublicOptionsView(PublicBase):
 class RequestInput(serializers.Serializer):
     customer_name = serializers.CharField(max_length=150)
     customer_email = serializers.EmailField()
-    customer_phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", error_messages={"invalid": "Enter a valid phone number."})
+    customer_phone = PhoneField(error_messages={"invalid": "Enter a valid phone number."})
     event_type = serializers.ChoiceField(choices=EventType.choices)
     event_date = serializers.DateField()
     event_location = serializers.CharField(max_length=250)

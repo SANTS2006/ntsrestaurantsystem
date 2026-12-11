@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from rest_framework import mixins, serializers, viewsets
+from apps.core.phone import PhoneField
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -42,7 +43,7 @@ def payment_json(p, redirect_url=""):
 
 class InitiateSerializer(serializers.Serializer):
     order_id = serializers.IntegerField()
-    phone = serializers.RegexField(r"^[0-9+()\-\s]{6,30}$", error_messages={"invalid": "Enter a valid phone number."})
+    phone = PhoneField(error_messages={"invalid": "Enter a valid phone number."})
 
 
 class InitiateView(APIView):
