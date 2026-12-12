@@ -5,6 +5,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -291,3 +292,46 @@ class StaffInvitationView(APIView):
         except services.FlowError as e:
             return err(e.code, e.message, e.status)
         return Response({"success": True, "data": {"membership_id": m.pk, "role": m.role}}, status=201)
+
+
+class PlatformAccessView(APIView):
+    """Five clicks on the empty navbar: ask the server for a fresh secret address of the platform administration. Public by design (there is
+    nobody to sign in yet), so it is rate-limited per visitor, caps the number of unused keys, and the answer is never cached or logged."""
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "platform_access"
+
+    def post(self, request):
+        import hashlib
+
+        from . import platform_access
+
+        if not getattr(request, "is_platform", False):
+            raise NotFound()  # restaurants have no administration address
+        ip = hashlib.sha256(services.client_ip(request).encode()).hexdigest()
+        try:
+            secret = platform_access.issue(ip)
+        except RuntimeError:
+            return Response({"success": False, "error": {"code": "busy", "message": "Please try again later."}}, status=429)
+        resp = Response({"success": True, "data": {"secret": secret}})
+        resp["Cache-Control"] = "no-store"
+        return resp
+
+
+class LogoutView(APIView):
+    """Ends the session on the server. For a platform administrator this also revokes the secret address they used (and any other of theirs)
+    and every token they hold, so neither the address nor a stolen token works afterwards."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        u = request.user
+        if u.is_platform_admin:
+            from . import platform_access
+
+            platform_access.revoke_for(u, "logout")
+            services.revoke_tokens(u)
+            audit("auth.platform_logout", actor=u, request=request)
+        return Response({"success": True, "data": {"logged_out": True}})

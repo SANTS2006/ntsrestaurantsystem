@@ -9,7 +9,7 @@ header or a client-supplied body field; the slug in the URL path is public (like
 against the user's membership of that restaurant.
 """
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponseNotFound, JsonResponse
 
 from .tenancy import reset_current_tenant, set_current_tenant
 
@@ -19,6 +19,17 @@ PAGE_BLOCKED = ("/api/", "/ws/", "/django-admin", "/media/", "/robots.txt", "/si
 
 def _deny(status, code, message):
     return JsonResponse({"success": False, "error": {"code": code, "message": message}}, status=status)
+
+
+def _not_found(request):
+    """The one answer for every address that is not (or is no longer) valid: nothing says whether it ever existed."""
+    if request.path_info.startswith("/api/") or "/api/" in request.path_info[:6]:
+        resp = _deny(404, "not_found", "Not found.")
+    else:
+        resp = HttpResponseNotFound("<!doctype html><meta name=robots content=noindex><title>Not found</title><h1>Not found</h1>")
+    resp["Cache-Control"] = "no-store"
+    resp["X-Platform-Access"] = "invalid"  # lets the admin screen notice a stale address and go back to the public site; says nothing else
+    return resp
 
 
 def resolve_host(host):
@@ -45,8 +56,32 @@ class TenantMiddleware:
         is_platform, restaurant, found = resolve_host(request.get_host())
         if not found:
             return _deny(404, "unknown_host", "Unknown host.")
+        request.platform_key = None
+        key_token = None
         if is_platform:
-            restaurant = self._restaurant_from_path(request)
+            from apps.accounts import platform_access as pa
+
+            if pa.enforced():
+                # The platform administration lives under /<secret>/ ; without a live secret it simply does not exist.
+                first = request.path_info.split("/", 2)[1] if request.path_info.count("/") >= 1 else ""
+                if pa.SECRET_RE.match(first):
+                    key = pa.lookup(first)
+                    if key is not None:
+                        parts = request.path_info.split("/", 2)
+                        request.path_info = "/" + (parts[2] if len(parts) > 2 else "")
+                        request.platform_key = key
+                        key_token = pa.set_current(key)
+                    elif not self._is_slug(first):
+                        return _not_found(request)  # unknown, expired or revoked secret: the same answer as any other missing page
+                elif request.path_info.startswith("/api/") and not pa.is_public_path(request.path_info):
+                    if not self._restaurant_from_path(request, peek=True):
+                        return _not_found(request)  # an administration API without the secret
+                elif pa.is_hidden_page(request.path_info):
+                    request.platform_page_hidden = True  # the page view answers 404
+            if request.platform_key is not None:
+                restaurant = None
+            else:
+                restaurant = self._restaurant_from_path(request)
             is_platform = restaurant is None
         if restaurant is not None and restaurant.status != "active":
             return self._unavailable(request, restaurant)
@@ -59,9 +94,20 @@ class TenantMiddleware:
                 return refused
         token = set_current_tenant(restaurant)
         try:
-            return self.get_response(request)
+            response = self.get_response(request)
+            if request.platform_key is not None:  # nothing about the administration is cached, indexed, framed or leaked in a Referer
+                response["Cache-Control"] = "no-store"
+                response["Referrer-Policy"] = "no-referrer"
+                response["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+                response["X-Content-Type-Options"] = "nosniff"
+                response["X-Frame-Options"] = "DENY"
+            return response
         finally:
             reset_current_tenant(token)
+            if key_token is not None:
+                from apps.accounts import platform_access as pa
+
+                pa.reset_current(key_token)
 
 
     def _unavailable(self, request, restaurant):
@@ -76,8 +122,14 @@ class TenantMiddleware:
         return _deny(403, "restaurant_suspended", "This restaurant is currently unavailable.")
 
     @staticmethod
-    def _restaurant_from_path(request):
-        """/<slug>/rest... on a platform host: return the restaurant and strip the slug from path_info."""
+    def _is_slug(value):
+        from apps.tenants.models import Restaurant
+
+        return Restaurant.unscoped_objects.filter(slug=value).exists()
+
+    @staticmethod
+    def _restaurant_from_path(request, peek=False):
+        """/<slug>/rest... on a platform host: return the restaurant and strip the slug from path_info (not when only peeking)."""
         from apps.tenants.models import RESERVED_SLUGS, Restaurant
 
         parts = request.path_info.split("/", 2)  # ["", slug, rest]
@@ -87,6 +139,8 @@ class TenantMiddleware:
         restaurant = Restaurant.unscoped_objects.filter(slug=slug).first()
         if restaurant is None:
             return None
+        if peek:
+            return restaurant
         request.path_info = "/" + (parts[2] if len(parts) > 2 else "")
         request.tenant_prefix = f"/{slug}"
         return restaurant

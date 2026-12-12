@@ -33,7 +33,11 @@ export function tenantBase(pathname: string = window.location.pathname, hostname
   return PLATFORM_ROUTES.has(first) ? '' : `/${first}`
 }
 export const TENANT_BASE: string = tenantBase()
+/** The secret address of the platform administration, when this page was opened under one: /<32 letters and digits>/... (the server decides if it is live). */
+export const ADMIN_BASE: string = isPlatformHost() && /^\/[A-Za-z0-9]{32}$/.test(TENANT_BASE) ? TENANT_BASE : ''
+/** Where this page keeps its session. The administration's secret is never part of a storage key. */
+export const STORAGE_SCOPE: string = ADMIN_BASE ? '#platform' : TENANT_BASE
 /** True on the marketing site and platform admin (the platform host without a restaurant slug). */
-export const IS_PLATFORM_SITE: boolean = isPlatformHost() && TENANT_BASE === ''
+export const IS_PLATFORM_SITE: boolean = isPlatformHost() && (TENANT_BASE === '' || ADMIN_BASE !== '')
 /** Root of every API call of this page: same origin in production, the Django dev server in development. */
 export const API_BASE: string = `${API_URL}${TENANT_BASE}`

@@ -66,6 +66,7 @@ def spa(request, path=""):
     if html is None:
         return JsonResponse({"success": False, "error": {"code": "frontend_not_built", "message": "The website files are not installed on this server."}}, status=404)
     kind = getattr(request, "tenant_unavailable", None)
-    resp = HttpResponse(render_page(request, html, path), content_type="text/html; charset=utf-8", status={"suspended": 503, "deleted": 410}.get(kind, 200))
+    status = 404 if getattr(request, "platform_page_hidden", False) else {"suspended": 503, "deleted": 410}.get(kind, 200)
+    resp = HttpResponse(render_page(request, html, path), content_type="text/html; charset=utf-8", status=status)
     resp["Cache-Control"] = "no-store" if kind else "no-cache"  # always revalidate: a new deploy changes the hashed asset names inside it
     return resp

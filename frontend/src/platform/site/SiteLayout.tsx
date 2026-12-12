@@ -1,6 +1,6 @@
 import { ArrowRight, ArrowUp, Clock, Mail, MapPin, Menu, MessageCircle, Phone } from 'lucide-react'
-import { useCallback, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { useSecretClicks } from '../../lib/useSecretClicks'
 import { ErrorState, PageLoader, useAsync } from '../../ui/kit'
@@ -40,10 +40,19 @@ const toTop = () => window.scrollTo?.({ top: 0, behavior: 'smooth' })
 
 export default function SiteLayout() {
   const [open, setOpen] = useState(false)
-  const navigate = useNavigate()
   const { pathname } = useLocation()
-  const goLogin = useCallback(() => navigate('/login'), [navigate])
-  const onSecret = useSecretClicks(goLogin)
+  // Five clicks ask the SERVER for a fresh secret address of the administration (it creates and remembers it; nothing is generated here).
+  // The page is then opened on that address with a full load; the secret is not kept in state, storage or the console.
+  const busy = useRef(false)
+  const goLogin = useCallback(async () => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      const r = await api<{ secret: string }>('/auth/platform-access/', { body: {}, auth: false })
+      window.location.assign(`/${r.secret}/login`)
+    } catch { /* rate-limited or offline: nothing to show, the public site stays as it is */ } finally { busy.current = false }
+  }, [])
+  const onSecret = useSecretClicks(() => void goLogin())
   const { data: s } = usePublicSettings()
   const site = useAsync(() => api<PlatformSite>('/website/public/content/', { auth: false }), [])
   const texts = site.data?.content ? site.data : null
@@ -55,7 +64,7 @@ export default function SiteLayout() {
   return (
     <>
       <ScrollFx />
-      <header className="nav" onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button, input, select, label')) onSecret() }}>
+      <header className="nav" onClick={(e) => { const t = e.target as HTMLElement; onSecret(!t.closest('a, button, input, select, label') && t.matches('header.nav, header.nav > .container, .container.row, nav.links, .secret')) }}>
         <div className="container row">
           <Link to="/" className="logo" aria-label={name}><img src="/logo-64.png" alt="" width={36} height={36} /> <span className="logo-name">{name}</span></Link>
           <nav className="links" aria-label="Main">

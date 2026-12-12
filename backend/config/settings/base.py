@@ -201,6 +201,13 @@ BREVO_SENDER_NAME = env("BREVO_SENDER_NAME", "NTS Restaurant Platform")
 EMAIL_ENQUEUE_ON_COMMIT = True
 BILLING_GRACE_DAYS = int(env("BILLING_GRACE_DAYS", "0"))  # days after the period ends before access stops
 BILLING_INVOICE_DAYS_BEFORE = int(env("BILLING_INVOICE_DAYS_BEFORE", "7"))
+# ---- secret platform-administration address (accounts.platform_access) ----
+PLATFORM_ACCESS_ENFORCED = env("PLATFORM_ACCESS_ENFORCED", "1") not in ("0", "false", "False", "")  # set 0 only for local development
+PLATFORM_ACCESS_PENDING_MINUTES = int(env("PLATFORM_ACCESS_PENDING_MINUTES", "20"))  # life of a key nobody signed in through
+PLATFORM_ACCESS_SESSION_HOURS = int(env("PLATFORM_ACCESS_SESSION_HOURS", "12"))  # life of a key once an administrator signed in
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["platform_access"] = "10/hour"
+LOGGING["filters"] = {"redact": {"()": "apps.core.logfilters.RedactSecrets"}}
+LOGGING["handlers"]["console"]["filters"] = ["redact"]
 COMPANY_PURGE_MIN_DAYS = int(env("COMPANY_PURGE_MIN_DAYS", "30"))  # a deleted company is kept this long before it can be removed for good
 BILLING_PRICE_NOTICE_DAYS = int(env("BILLING_PRICE_NOTICE_DAYS", "14"))  # notice owed to existing subscribers before a price change reaches them
 TRIAL_DAYS = int(env("TRIAL_DAYS", "14"))  # for a restaurant registered without a plan

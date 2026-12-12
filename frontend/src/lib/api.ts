@@ -1,4 +1,4 @@
-import { API_BASE, API_ORIGIN, TENANT_BASE } from './config'
+import { ADMIN_BASE, API_BASE, API_ORIGIN, STORAGE_SCOPE, TENANT_BASE } from './config'
 
 export class ApiError extends Error {
   status: number
@@ -24,7 +24,7 @@ export class ApiError extends Error {
 
 // Tokens live in sessionStorage (cleared when the tab closes), or in localStorage when the person ticked "Remember me".
 // The key includes the restaurant path so one restaurant's session is never offered to another. The backend, not the token, decides roles.
-const KEY = `nts.tokens${TENANT_BASE}`
+const KEY = `nts.tokens${STORAGE_SCOPE}`
 type Tokens = { access: string; refresh: string }
 
 function read(store: Storage): Tokens | null {
@@ -102,6 +102,11 @@ export async function api<T = unknown>(path: string, opts: Opts = {}, retry = tr
   }
   if (res.status === 401 && retry && tokens && opts.auth !== false && (await refreshTokens())) {
     return api<T>(path, opts, false)
+  }
+  if (ADMIN_BASE && res.status === 404 && res.headers.get('X-Platform-Access') === 'invalid') {
+    tokenStore.set(null) // the secret address was revoked or expired (logout, timeout): back to the public site
+    window.location.replace('/')
+    return new Promise<T>(() => undefined)
   }
   if (res.status === 204) return undefined as T
   const body = await res.json().catch(() => null)

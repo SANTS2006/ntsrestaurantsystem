@@ -7,7 +7,9 @@ import { useCallback, useRef } from 'react'
 export function useSecretClicks(onTrigger: () => void, count = 5, windowMs = 3000) {
   const clicks = useRef(0)
   const last = useRef(0)
-  return useCallback(() => {
+  /** Call with `valid = false` for a click that is not on the intended empty area: it breaks the run (the clicks must be consecutive). */
+  return useCallback((valid = true) => {
+    if (!valid) { clicks.current = 0; return }
     const now = Date.now()
     clicks.current = now - last.current > windowMs ? 1 : clicks.current + 1
     last.current = now

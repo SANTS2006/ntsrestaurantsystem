@@ -61,7 +61,13 @@ class IsPlatformAdmin(BasePermission):
         u = request.user
         if not (u and u.is_authenticated and u.is_platform_admin and u.is_active):
             return False
+        from . import platform_access
         from .platform_perms import allowed
+
+        if platform_access.enforced():  # defence in depth: the middleware already refused addresses without a live secret
+            key = getattr(request, "platform_key", None)
+            if key is None or (key.user_id and key.user_id != u.pk):
+                return False
 
         return allowed(u, request.path_info, request.method)  # the role decides, per endpoint (see platform_perms.RULES)
 

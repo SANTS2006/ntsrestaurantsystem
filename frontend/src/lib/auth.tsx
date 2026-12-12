@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, tokenStore } from './api'
+import { ADMIN_BASE } from './config'
 import { LogoutOverlay } from '../ui/Loaders'
 
 export type Me = { id: number; email: string; full_name: string; phone?: string; avatar?: string | null; role: string | null; roles?: { role: string; label: string }[]; subscription?: { operational: boolean; status: string | null; reason: string | null } | null; branch_ids: number[]; must_change_password: boolean; platform_role?: string | null; platform_permissions?: string[]; mfa?: { enabled: boolean; required: boolean; enforced: boolean; challenge?: boolean; switched_on?: boolean } }
@@ -69,10 +70,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [leaving, setLeaving] = useState(false)
   const signOut = useCallback(async () => {
     setLeaving(true)
-    await new Promise((r) => setTimeout(r, 1600)) // let the person see that something is happening, then end the session
+    await Promise.all([new Promise((r) => setTimeout(r, 1600)), api('/auth/logout/', { body: {} }).catch(() => undefined)]) // the server ends the session (and, for the platform, retires its secret address)
     tokenStore.set(null)
     setMe(null)
     setLeaving(false)
+    if (ADMIN_BASE) window.location.replace('/') // that address no longer exists: leave it for the public site
   }, [])
 
   const value = useMemo(() => ({ me, loading, login, completeMfa, adoptTokens, logout, signOut, reload }), [me, loading, login, completeMfa, adoptTokens, logout, signOut, reload])

@@ -5,6 +5,8 @@ from . import mfa_views, profile_views, views
 
 urlpatterns = [
     path("login/", views.LoginView.as_view()),
+    path("logout/", views.LogoutView.as_view()),
+    path("platform-access/", views.PlatformAccessView.as_view()),
     path("google/", views.GoogleLoginView.as_view()),
     path("token/refresh/", TokenRefreshView.as_view()),
     path("me/", views.MeView.as_view()),

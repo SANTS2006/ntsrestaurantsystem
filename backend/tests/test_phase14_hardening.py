@@ -22,7 +22,7 @@ from .test_phase8_management import mk_order
 # Routes that are public by design (still validated, throttled or signature-checked). Anything else must refuse anonymous callers.
 PUBLIC = [
     r"^healthz$", r"^readyz$", r"^robots\.txt$", r"^sitemap\.xml$", r"^api/schema/", r"^api/docs/",
-    r"^api/v1/auth/(register|login|refresh|token/refresh|mfa/verify|password-reset|verify-email|resend-verification|forgot-password|reset-password|google|setup-password|logout)/?",
+    r"^api/v1/auth/(register|login|refresh|token/refresh|mfa/verify|password-reset|verify-email|resend-verification|forgot-password|reset-password|google|setup-password|logout|platform-access)/?",
     r"^api/v1/platform/public/", r"^api/v1/website/public/", r"^api/v1/restaurants/current/", r"^api/v1/catalog/public/",
     r"^api/v1/catering/public/", r"^api/v1/floor/public/", r"^api/v1/qr-menu/public/", r"^api/v1/orders/(quote|checkout)/",
     r"^api/v1/payments/(webhooks|simulate|public)", r"^api/v1/system/health", r"^api/v1/system/cron/",  # system is platform-admin only: checked separately

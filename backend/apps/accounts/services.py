@@ -42,6 +42,10 @@ def issue_tokens(user):
     refresh["tv"] = user.token_version
     refresh["mp"] = mfa.required_for(user)  # this account must use a second factor
     refresh["mf"] = bool(user.mfa_enabled)  # ... and has enrolled one (login can only reach here after proving it)
+    if user.is_platform_admin:
+        from . import platform_access
+
+        platform_access.bind(user)  # the secret address the administrator signed in through now belongs to them
     return {"access": str(refresh.access_token), "refresh": str(refresh)}
 
 

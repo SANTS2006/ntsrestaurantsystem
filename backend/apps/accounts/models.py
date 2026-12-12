@@ -194,3 +194,16 @@ class RecoveryCode(TimeStampedModel):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="mfa_recovery_codes")
     code_hash = models.CharField(max_length=64, db_index=True)
     used_at = models.DateTimeField(null=True, blank=True)
+
+
+class PlatformAccessKey(models.Model):
+    """One secret address of the platform administration (see accounts.platform_access). Only a keyed hash is stored, never the secret."""
+
+    key_hash = models.CharField(max_length=64, unique=True)
+    user = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")  # the administrator who signed in through it
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    bound_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoke_reason = models.CharField(max_length=30, blank=True)
+    ip_hash = models.CharField(max_length=64, blank=True)  # hashed requester address: for abuse review without storing the address
