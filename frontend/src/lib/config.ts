@@ -29,7 +29,9 @@ export function isPlatformHost(hostname: string = window.location.hostname): boo
 const PLATFORM_ROUTES = new Set(['', 'features', 'pricing', 'about', 'faq', 'contact', 'legal', 'login', 'admin', 'forgot-password', 'register', 'terms', 'privacy'])
 export function tenantBase(pathname: string = window.location.pathname, hostname: string = window.location.hostname): string {
   if (!isPlatformHost(hostname)) return ''
-  const first = pathname.split('/')[1]?.toLowerCase() ?? ''
+  const raw = pathname.split('/')[1] ?? ''
+  if (/^[A-Za-z0-9]{32}$/.test(raw)) return `/${raw}` // the administration's secret address: it is case-sensitive, never lowercase it
+  const first = raw.toLowerCase()
   return PLATFORM_ROUTES.has(first) ? '' : `/${first}`
 }
 export const TENANT_BASE: string = tenantBase()
